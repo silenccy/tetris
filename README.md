@@ -1,16 +1,24 @@
 # Tetris
 
-A Tetris game in vanilla JavaScript — no build step, no dependencies. Open
-`index.html` in a browser and play.
+A Tetris game in vanilla JavaScript — no build step, no dependencies.
+
+**To play:** open `index.html` in a browser. Or grab `tetris.html`, which is
+the whole game inlined into one file you can put anywhere and double-click.
+
+Everything is clickable — a **Play** button to start, **Pause** and **Restart**
+beside the board — so no keyboard chart is needed to get going. The controls
+are listed on the title screen, and restarting mid-game asks first.
 
 ## Controls
 
+Arrow keys or WASD, whichever you prefer.
+
 | Key | Action |
 | --- | --- |
-| <kbd>&larr;</kbd> <kbd>&rarr;</kbd> | Move (hold to auto-repeat) |
-| <kbd>&darr;</kbd> | Soft drop |
+| <kbd>&larr;</kbd> <kbd>&rarr;</kbd> / <kbd>A</kbd> <kbd>D</kbd> | Move (hold to auto-repeat) |
+| <kbd>&darr;</kbd> / <kbd>S</kbd> | Soft drop |
 | <kbd>Space</kbd> | Hard drop |
-| <kbd>&uarr;</kbd> / <kbd>X</kbd> | Rotate clockwise |
+| <kbd>&uarr;</kbd> / <kbd>X</kbd> / <kbd>W</kbd> | Rotate clockwise |
 | <kbd>Z</kbd> / <kbd>Ctrl</kbd> | Rotate counter-clockwise |
 | <kbd>C</kbd> / <kbd>Shift</kbd> | Hold |
 | <kbd>P</kbd> / <kbd>Esc</kbd> | Pause |
@@ -46,6 +54,7 @@ Best score is kept in `localStorage`.
 | `tetris.js` | Canvas rendering, keyboard/touch input, animation loop. |
 | `engine.test.js` | Tests for the rules. |
 | `index.html`, `style.css` | Page and styling. |
+| `build.js` | Inlines everything into the standalone `tetris.html`. |
 
 The engine is deliberately free of DOM references so the rules can be tested
 directly. It loads as a browser global (`TetrisEngine`) or a CommonJS module.

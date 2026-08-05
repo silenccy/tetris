@@ -20,9 +20,14 @@
   var overlay = document.getElementById('overlay');
   var overlayTitle = document.getElementById('overlay-title');
   var overlayText = document.getElementById('overlay-text');
+  var overlayBtn = document.getElementById('overlay-btn');
+  var overlayHelp = document.getElementById('overlay-help');
+  var pauseBtn = document.getElementById('btn-pause');
+  var restartBtn = document.getElementById('btn-restart');
   var scoreEl = document.getElementById('score');
   var linesEl = document.getElementById('lines');
   var levelEl = document.getElementById('level');
+  var bestEl = document.getElementById('best');
 
   var game = new E.Game({ clearDelay: CLEAR_DELAY });
   var wasOver = false;
@@ -43,47 +48,52 @@
 
   // ----------------------------------------------------------------- overlay
 
-  function setOverlay(title, text) {
+  // `help` shows the first-run control summary; only the title screen needs it.
+  function setOverlay(title, text, button, help) {
     if (title === null) {
       overlay.classList.add('hidden');
       return;
     }
     overlayTitle.textContent = title;
     overlayText.textContent = text;
+    overlayBtn.textContent = button;
+    overlayHelp.classList.toggle('hidden', !help);
     overlay.classList.remove('hidden');
   }
 
   function showTitle() {
-    var best = bestScore();
-    setOverlay('TETRIS', best
-      ? 'Best ' + best.toLocaleString() + '\n\nPress Enter to start'
-      : 'Press Enter to start');
+    setOverlay('TETRIS', '', 'Play', true);
   }
 
   function showGameOver() {
     var best = bestScore();
-    if (game.score > best) { best = game.score; saveBest(best); }
+    var beat = game.score > best;
+    if (beat) { best = game.score; saveBest(best); }
     setOverlay('GAME OVER',
-      'Score ' + game.score.toLocaleString() + '  ·  Best ' + best.toLocaleString() +
+      (beat && game.score > 0 ? 'New best score!\n\n' : '') +
+      'Score ' + game.score.toLocaleString() +
       '\nLines ' + game.lines + '  ·  Level ' + game.level +
-      '\n\nPress Enter to play again');
+      '\nBest ' + best.toLocaleString(),
+      'Play Again', false);
   }
 
   function syncOverlay() {
     if (game.status === 'over') {
       if (!wasOver) { wasOver = true; showGameOver(); }
-      return;
+    } else {
+      wasOver = false;
+      if (game.status === 'paused') setOverlay('PAUSED', '', 'Resume', false);
+      else if (game.status === 'playing') setOverlay(null);
     }
-    wasOver = false;
-    if (game.status === 'paused') setOverlay('PAUSED', 'Press P to resume');
-    else if (game.status === 'playing') setOverlay(null);
+    pauseBtn.textContent = game.status === 'paused' ? 'Resume' : 'Pause';
+    pauseBtn.disabled = game.status === 'ready' || game.status === 'over';
   }
 
   // ------------------------------------------------------------------- stats
   // Soft and hard drops score between locks, so this runs every frame and
   // only touches the DOM when a value actually changed.
 
-  var shown = { score: -1, lines: -1, level: -1 };
+  var shown = { score: -1, lines: -1, level: -1, best: -1 };
 
   function updateStats() {
     if (shown.score !== game.score) {
@@ -98,6 +108,11 @@
       levelEl.textContent = game.level;
       shown.level = game.level;
     }
+    var best = Math.max(bestScore(), game.score);
+    if (shown.best !== best) {
+      bestEl.textContent = best.toLocaleString();
+      shown.best = best;
+    }
   }
 
   // ------------------------------------------------------------------- input
@@ -111,7 +126,13 @@
       return;
     }
     if (action === 'pause') { game.togglePause(); syncOverlay(); return; }
-    if (action === 'restart') { game.start(); syncOverlay(); return; }
+    if (action === 'restart') {
+      // Losing a game in progress to a stray keypress or misclick is harsh.
+      if (game.score > 0 && !window.confirm('Restart? This game will be lost.')) return;
+      game.start();
+      syncOverlay();
+      return;
+    }
     if (game.status !== 'playing') return;
 
     switch (action) {
@@ -128,6 +149,7 @@
   var KEYMAP = {
     ArrowLeft: 'left', ArrowRight: 'right', ArrowDown: 'soft',
     ArrowUp: 'rotate', KeyX: 'rotate',
+    KeyA: 'left', KeyD: 'right', KeyS: 'soft', KeyW: 'rotate',
     KeyZ: 'rotateCCW', ControlLeft: 'rotateCCW', ControlRight: 'rotateCCW',
     Space: 'hard',
     KeyC: 'hold', ShiftLeft: 'hold', ShiftRight: 'hold',
@@ -179,9 +201,29 @@
     press(btn.dataset.act);
   });
 
-  overlay.addEventListener('pointerdown', function () {
+  // The overlay button is the primary way in; clicking the backdrop does the
+  // same, so a stray click never feels like a dead end.
+  function overlayAction() {
     if (game.status === 'paused') press('pause');
     else press('start');
+  }
+
+  overlayBtn.addEventListener('click', function (e) {
+    e.stopPropagation();
+    overlayAction();
+    overlayBtn.blur();          // so Space/Enter go to the game, not the button
+  });
+
+  overlay.addEventListener('pointerdown', overlayAction);
+
+  pauseBtn.addEventListener('click', function () {
+    press('pause');
+    pauseBtn.blur();
+  });
+
+  restartBtn.addEventListener('click', function () {
+    press('restart');
+    restartBtn.blur();
   });
 
   function autoRepeat(dt) {

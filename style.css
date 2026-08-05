@@ -33,12 +33,14 @@ body {
   grid-template-columns: 158px auto 158px;
   grid-template-areas:
     "hold  board next"
-    "stats board keys";
+    "stats board keys"
+    "acts  board .";
   align-content: start;
 }
 
 .area-hold  { grid-area: hold; }
 .area-stats { grid-area: stats; }
+.area-acts  { grid-area: acts; }
 .area-board { grid-area: board; }
 .area-next  { grid-area: next; }
 .area-keys  { grid-area: keys; }
@@ -140,6 +142,95 @@ canvas { display: block; }
   white-space: pre-line;
 }
 
+.overlay p:not(:empty) { margin-bottom: 14px; }
+
+/* Buttons ------------------------------------------------------------- */
+
+button.primary,
+.actions button {
+  font-family: inherit;
+  border-radius: 8px;
+  cursor: pointer;
+  border: 1px solid var(--border);
+  background: #202839;
+  color: var(--text);
+  transition: background 0.12s ease;
+}
+
+button.primary {
+  margin-top: 4px;
+  padding: 11px 30px;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #06121a;
+}
+
+button.primary:hover { background: #6fd7f5; }
+
+.actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.actions button {
+  padding: 9px 0;
+  font-size: 13px;
+}
+
+.actions button:hover { background: #2a3450; }
+
+button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* First-run control summary on the title screen ------------------------ */
+
+.overlay-help {
+  margin: 18px 0 0;
+  padding: 14px 0 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.09);
+  list-style: none;
+  display: grid;
+  gap: 6px;
+  font-size: 12.5px;
+  text-align: left;
+}
+
+.overlay-help.hidden { display: none; }
+
+.overlay-help li {
+  display: grid;
+  grid-template-columns: 62px 1fr;
+  gap: 10px;
+  align-items: baseline;
+}
+
+.overlay-help b {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.07);
+  border-radius: 4px;
+  padding: 2px 0;
+  text-align: center;
+  font-size: 11.5px;
+}
+
+.overlay-help span { color: var(--muted); }
+
+.keys-note {
+  margin: 10px 0 0;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.keys-note b { color: var(--text); }
+
 #touch-controls {
   display: none;
   grid-template-columns: repeat(3, 1fr);
@@ -174,9 +265,12 @@ canvas { display: block; }
     grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-areas:
       "hold  stats next"
-      "board board board";
+      "board board board"
+      "acts  acts  acts";
     justify-items: center;
   }
+
+  .area-acts { width: 210px; }
 
   .box { padding: 8px; width: 100%; }
   .area-hold, .area-stats, .area-next { align-self: stretch; }

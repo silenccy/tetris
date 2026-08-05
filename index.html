@@ -19,15 +19,32 @@
       <dt>Score</dt><dd id="score">0</dd>
       <dt>Lines</dt><dd id="lines">0</dd>
       <dt>Level</dt><dd id="level">1</dd>
+      <dt>Best</dt><dd id="best">0</dd>
     </dl>
+  </section>
+
+  <section class="box area-acts">
+    <div class="actions">
+      <button type="button" id="btn-pause">Pause</button>
+      <button type="button" id="btn-restart">Restart</button>
+    </div>
   </section>
 
   <main class="board-wrap area-board">
     <canvas id="board" width="300" height="600"></canvas>
     <div id="overlay" class="overlay">
-      <div>
+      <div class="overlay-card">
         <h1 id="overlay-title">TETRIS</h1>
-        <p id="overlay-text">Press Enter to start</p>
+        <p id="overlay-text"></p>
+        <button type="button" id="overlay-btn" class="primary">Play</button>
+        <ul id="overlay-help" class="overlay-help">
+          <li><b>&larr; &rarr;</b><span>Move left / right</span></li>
+          <li><b>&darr;</b><span>Drop faster</span></li>
+          <li><b>Space</b><span>Drop instantly</span></li>
+          <li><b>&uarr;</b><span>Rotate</span></li>
+          <li><b>C</b><span>Save a piece for later</span></li>
+          <li><b>P</b><span>Pause</span></li>
+        </ul>
       </div>
     </div>
   </main>
@@ -43,22 +60,23 @@
       <li><b>&larr; &rarr;</b> Move</li>
       <li><b>&darr;</b> Soft drop</li>
       <li><b>Space</b> Hard drop</li>
-      <li><b>&uarr; / X</b> Rotate CW</li>
+      <li><b>&uarr; / X / W</b> Rotate CW</li>
       <li><b>Z / Ctrl</b> Rotate CCW</li>
       <li><b>C / Shift</b> Hold</li>
-      <li><b>P</b> Pause</li>
+      <li><b>P / Esc</b> Pause</li>
       <li><b>R</b> Restart</li>
     </ul>
+    <p class="keys-note">Arrow keys or <b>WASD</b>.</p>
   </section>
 </div>
 
 <div id="touch-controls" aria-hidden="true">
-  <button type="button" data-act="left">&larr;</button>
-  <button type="button" data-act="rotate">&#8635;</button>
-  <button type="button" data-act="right">&rarr;</button>
-  <button type="button" data-act="soft">&darr;</button>
-  <button type="button" data-act="hard">&#8681;</button>
-  <button type="button" data-act="hold">Hold</button>
+  <button type="button" data-act="left" aria-label="Move left">&larr;</button>
+  <button type="button" data-act="rotate" aria-label="Rotate">&#8635;</button>
+  <button type="button" data-act="right" aria-label="Move right">&rarr;</button>
+  <button type="button" data-act="soft" aria-label="Soft drop">&darr;</button>
+  <button type="button" data-act="hard" aria-label="Hard drop">&#8681;</button>
+  <button type="button" data-act="hold" aria-label="Hold piece">Hold</button>
 </div>
 
 <script src="engine.js"></script>
