@@ -1,0 +1,11 @@
+{
+  "name": "tetris",
+  "version": "1.0.0",
+  "description": "Tetris in vanilla JavaScript, with a DOM-free rules engine",
+  "main": "engine.js",
+  "scripts": {
+    "test": "node --test"
+  },
+  "license": "MIT",
+  "private": true
+}

@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Tetris</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="game">
+  <section class="box area-hold">
+    <h2>Hold</h2>
+    <canvas id="hold" width="120" height="80"></canvas>
+  </section>
+
+  <section class="box stats area-stats">
+    <h2>Stats</h2>
+    <dl>
+      <dt>Score</dt><dd id="score">0</dd>
+      <dt>Lines</dt><dd id="lines">0</dd>
+      <dt>Level</dt><dd id="level">1</dd>
+    </dl>
+  </section>
+
+  <main class="board-wrap area-board">
+    <canvas id="board" width="300" height="600"></canvas>
+    <div id="overlay" class="overlay">
+      <div>
+        <h1 id="overlay-title">TETRIS</h1>
+        <p id="overlay-text">Press Enter to start</p>
+      </div>
+    </div>
+  </main>
+
+  <section class="box area-next">
+    <h2>Next</h2>
+    <canvas id="next" width="120" height="300"></canvas>
+  </section>
+
+  <section class="box keys area-keys">
+    <h2>Keys</h2>
+    <ul>
+      <li><b>&larr; &rarr;</b> Move</li>
+      <li><b>&darr;</b> Soft drop</li>
+      <li><b>Space</b> Hard drop</li>
+      <li><b>&uarr; / X</b> Rotate CW</li>
+      <li><b>Z / Ctrl</b> Rotate CCW</li>
+      <li><b>C / Shift</b> Hold</li>
+      <li><b>P</b> Pause</li>
+      <li><b>R</b> Restart</li>
+    </ul>
+  </section>
+</div>
+
+<div id="touch-controls" aria-hidden="true">
+  <button type="button" data-act="left">&larr;</button>
+  <button type="button" data-act="rotate">&#8635;</button>
+  <button type="button" data-act="right">&rarr;</button>
+  <button type="button" data-act="soft">&darr;</button>
+  <button type="button" data-act="hard">&#8681;</button>
+  <button type="button" data-act="hold">Hold</button>
+</div>
+
+<script src="engine.js"></script>
+<script src="tetris.js"></script>
+</body>
+</html>
