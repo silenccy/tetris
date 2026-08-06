@@ -7,15 +7,17 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<div id="backdrop"></div>
+
 <div id="game">
   <section class="box area-hold">
-    <h2>Hold</h2>
-    <canvas id="hold" width="120" height="80"></canvas>
+    <canvas id="hold" class="panel-canvas" width="120" height="104"></canvas>
+    <h2 class="sr-only">Hold</h2>
   </section>
 
   <section class="box stats area-stats">
-    <h2>Stats</h2>
-    <dl>
+    <canvas id="stats-canvas" class="panel-canvas" width="128" height="122"></canvas>
+    <dl class="sr-only" aria-live="polite">
       <dt>Score</dt><dd id="score">0</dd>
       <dt>Lines</dt><dd id="lines">0</dd>
       <dt>Level</dt><dd id="level">1</dd>
@@ -28,9 +30,13 @@
       <button type="button" id="btn-pause">Pause</button>
       <button type="button" id="btn-restart">Restart</button>
     </div>
+    <div class="toggles">
+      <button type="button" id="btn-mascot" aria-pressed="true">Character: On</button>
+    </div>
   </section>
 
   <main class="board-wrap area-board">
+    <canvas id="mascot" width="300" height="600" aria-hidden="true"></canvas>
     <canvas id="board" width="300" height="600"></canvas>
     <div id="overlay" class="overlay">
       <div class="overlay-card">
@@ -50,12 +56,11 @@
   </main>
 
   <section class="box area-next">
-    <h2>Next</h2>
-    <canvas id="next" width="120" height="300"></canvas>
+    <canvas id="next" class="panel-canvas" width="120" height="320"></canvas>
+    <h2 class="sr-only">Next pieces</h2>
   </section>
 
   <section class="box keys area-keys">
-    <h2>Keys</h2>
     <ul>
       <li><b>&larr; &rarr;</b> Move</li>
       <li><b>&darr;</b> Soft drop</li>
@@ -80,6 +85,8 @@
 </div>
 
 <script src="engine.js"></script>
+<script src="sprites.js"></script>
+<script src="fx.js"></script>
 <script src="tetris.js"></script>
 </body>
 </html>

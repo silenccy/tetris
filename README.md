@@ -46,13 +46,33 @@ Standard guideline behaviour rather than a rough approximation:
 
 Best score is kept in `localStorage`.
 
+## Look
+
+90s Japanese puzzle-game styling — a candy-bright page with thick bevelled
+panel chrome, chunky Super Famicom-style blocks, and arcade readouts drawn in
+a hand-authored 5x7 bitmap font.
+
+Two mascots sit behind the playfield and react as you play: they grin on a
+line clear, cheer on a tetris or T-spin, panic when the stack gets high, and
+go cross-eyed on a game over. A rival character takes over from level 5. Both
+are authored in code as shape ops, rasterised at 48x96 and upscaled with
+smoothing off, so there are no image files to keep alongside the game. The
+character fades out above the play area so she never competes with the blocks
+— and **Character: On/Off** turns her off entirely.
+
+Line clears burst into coloured particles, hard drops land with a trail and a
+screen shake scaled to the drop, pieces ease between cells rather than
+snapping, and the background hue shifts as the level climbs.
+
 ## Layout
 
 | File | Purpose |
 | --- | --- |
 | `engine.js` | The rules — grid, collision, rotation, scoring. No DOM. |
+| `sprites.js` | Block palette, 5x7 bitmap font, and the two mascot sprites. |
+| `fx.js` | Particle pool, screen shake, motion easing. |
 | `tetris.js` | Canvas rendering, keyboard/touch input, animation loop. |
-| `engine.test.js` | Tests for the rules. |
+| `engine.test.js`, `fx.test.js` | Tests for the rules and the effects. |
 | `index.html`, `style.css` | Page and styling. |
 | `build.js` | Inlines everything into the standalone `tetris.html`. |
 
@@ -65,8 +85,12 @@ directly. It loads as a browser global (`TetrisEngine`) or a CommonJS module.
 node --test
 ```
 
-46 tests covering the bag randomiser, every rotation and kick path, line
-clears and collapse, the scoring table, T-spins, hold, lock delay, levels and
-game over — plus a fuzz run that checks random input never corrupts the board,
-and a bot that plays a full game to confirm clears and levelling work
-end to end.
+58 tests. 46 cover the rules — the bag randomiser, every rotation and kick
+path, line clears and collapse, the scoring table, T-spins, hold, lock delay,
+levels and game over — plus a fuzz run that checks random input never corrupts
+the board, and a bot that plays a full game to confirm clears and levelling
+work end to end. The other 12 cover the effects layer: particle pooling and
+expiry, gravity, shake capping and decay, and frame-rate independent easing.
+
+The rules tests never touch the renderer, so they stay a valid regression net
+across visual changes.

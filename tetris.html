@@ -6,12 +6,18 @@
 <title>Tetris</title>
 <style>
 :root {
-  --bg: #0d1017;
-  --panel: #161b26;
-  --border: #262d3d;
-  --text: #e6e9f0;
-  --muted: #8b93a7;
-  --accent: #4cc9f0;
+  --sky: #7fe3f0;
+  --sky-2: #ffd6ef;
+  --panel: #ffffff;
+  --panel-2: #eaf6ff;
+  --ink: #24225a;
+  --ink-soft: #6b6aa8;
+  --edge: #24225a;
+  --hi: #ffffff;
+  --lo: #a8b6d9;
+  --accent: #ff4d94;
+  --accent-2: #ffd93d;
+  --well: #191a4a;
 }
 
 * { box-sizing: border-box; }
@@ -20,9 +26,9 @@ html, body { margin: 0; }
 
 body {
   min-height: 100%;
-  background: radial-gradient(circle at 50% 0%, #182033 0%, var(--bg) 70%);
-  color: var(--text);
-  font-family: "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  background: var(--sky);
+  color: var(--ink);
+  font-family: "Trebuchet MS", "Segoe UI", Verdana, sans-serif;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -32,12 +38,26 @@ body {
   -webkit-user-select: none;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
+  overflow-x: hidden;
+}
+
+/* Drifting candy backdrop; hue is nudged per level from JS. */
+#backdrop {
+  position: fixed;
+  inset: -10%;
+  z-index: -1;
+  background:
+    radial-gradient(circle at 20% 15%, var(--sky-2) 0%, transparent 45%),
+    radial-gradient(circle at 82% 78%, #b9f5c0 0%, transparent 42%),
+    linear-gradient(160deg, var(--sky) 0%, #a8d8ff 55%, #d8c9ff 100%);
+  filter: saturate(1.05);
+  transition: filter 0.6s ease;
 }
 
 #game {
   display: grid;
-  gap: 14px;
-  grid-template-columns: 158px auto 158px;
+  gap: 12px;
+  grid-template-columns: 150px auto 150px;
   grid-template-areas:
     "hold  board next"
     "stats board keys"
@@ -52,72 +72,61 @@ body {
 .area-next  { grid-area: next; }
 .area-keys  { grid-area: keys; }
 
+/* Thick double-bevelled panel chrome, hard offset shadow. */
 .box {
   background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 12px;
+  border: 3px solid var(--edge);
+  border-radius: 4px;
+  padding: 8px;
   align-self: start;
+  box-shadow:
+    inset 2px 2px 0 var(--hi),
+    inset -2px -2px 0 var(--lo),
+    4px 4px 0 rgba(36, 34, 90, 0.32);
 }
 
-.box h2 {
-  margin: 0 0 8px;
-  font-size: 11px;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--muted);
-  font-weight: 600;
+canvas { display: block; image-rendering: pixelated; }
+
+.panel-canvas { margin: 0 auto; }
+
+/* The DOM stats stay for screen readers; the visible readout is canvas. */
+.sr-only {
+  position: absolute;
+  width: 1px; height: 1px;
+  padding: 0; margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
 }
-
-canvas { display: block; }
-
-#hold, #next { margin: 0 auto; }
-
-.stats dl {
-  margin: 0;
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 4px 8px;
-  align-items: baseline;
-}
-
-.stats dt {
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--muted);
-}
-
-.stats dd {
-  margin: 0;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-  font-size: 18px;
-  font-weight: 700;
-}
-
-.keys ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: 12px;
-  color: var(--muted);
-  line-height: 1.75;
-}
-
-.keys b { color: var(--text); }
 
 .board-wrap {
   position: relative;
   line-height: 0;
+  border: 3px solid var(--edge);
+  border-radius: 4px;
+  background: var(--well);
+  box-shadow:
+    inset 2px 2px 0 rgba(0, 0, 0, 0.5),
+    4px 4px 0 rgba(36, 34, 90, 0.32);
 }
 
-#board {
-  background: #0a0d14;
-  border: 1px solid var(--border);
-  border-radius: 6px;
+#board, #mascot {
+  border-radius: 2px;
   max-width: 100%;
 }
+
+/* Mascot art sits behind the playfield; the board canvas draws over it. */
+#mascot {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  pointer-events: none;
+}
+
+#board { position: relative; background: transparent; }
+
+/* Overlay ------------------------------------------------------------- */
 
 .overlay {
   position: absolute;
@@ -125,27 +134,30 @@ canvas { display: block; }
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(10, 13, 20, 0.84);
-  border-radius: 6px;
+  background: rgba(25, 26, 74, 0.9);
   text-align: center;
   line-height: normal;
   padding: 12px;
+  z-index: 2;
 }
 
 .overlay.hidden { display: none; }
 
+.overlay-card { width: 100%; }
+
 .overlay h1 {
   margin: 0 0 10px;
-  font-size: 32px;
-  letter-spacing: 0.14em;
-  color: var(--accent);
+  font-size: 30px;
+  letter-spacing: 0.16em;
+  color: var(--accent-2);
+  text-shadow: 3px 3px 0 var(--accent), 6px 6px 0 rgba(0, 0, 0, 0.35);
 }
 
 .overlay p {
   margin: 0;
-  color: var(--muted);
-  font-size: 14px;
-  line-height: 1.5;
+  color: #cfe9ff;
+  font-size: 13px;
+  line-height: 1.6;
   white-space: pre-line;
 }
 
@@ -154,121 +166,133 @@ canvas { display: block; }
 /* Buttons ------------------------------------------------------------- */
 
 button.primary,
-.actions button {
+.actions button,
+.toggles button {
   font-family: inherit;
-  border-radius: 8px;
+  font-weight: 700;
   cursor: pointer;
-  border: 1px solid var(--border);
-  background: #202839;
-  color: var(--text);
-  transition: background 0.12s ease;
+  border: 3px solid var(--edge);
+  border-radius: 4px;
+  background: var(--panel-2);
+  color: var(--ink);
+  box-shadow: inset 2px 2px 0 var(--hi), inset -2px -2px 0 var(--lo), 3px 3px 0 rgba(36, 34, 90, 0.3);
+  transition: transform 0.06s ease;
 }
 
 button.primary {
   margin-top: 4px;
-  padding: 11px 30px;
+  padding: 11px 28px;
   font-size: 16px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #06121a;
+  letter-spacing: 0.08em;
+  background: var(--accent-2);
 }
 
-button.primary:hover { background: #6fd7f5; }
+button.primary:hover { background: #ffe97a; }
 
-.actions {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
+.actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.actions button { padding: 8px 0; font-size: 12px; }
 
-.actions button {
-  padding: 9px 0;
-  font-size: 13px;
-}
+.toggles { display: grid; gap: 6px; margin-top: 6px; }
+.toggles button { padding: 6px 0; font-size: 11px; }
+.toggles button[aria-pressed="false"] { background: #dfe4f2; color: var(--ink-soft); }
 
-.actions button:hover { background: #2a3450; }
+button:hover { background: #f6fbff; }
+button:active { transform: translate(2px, 2px); box-shadow: inset 2px 2px 0 var(--hi), inset -2px -2px 0 var(--lo); }
 
-button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
+button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 
-/* First-run control summary on the title screen ------------------------ */
+/* First-run control summary ------------------------------------------- */
 
 .overlay-help {
-  margin: 18px 0 0;
-  padding: 14px 0 0;
-  border-top: 1px solid rgba(255, 255, 255, 0.09);
+  margin: 16px auto 0;
+  padding: 12px 0 0;
+  border-top: 2px solid rgba(255, 255, 255, 0.18);
   list-style: none;
   display: grid;
-  gap: 6px;
-  font-size: 12.5px;
+  gap: 5px;
+  font-size: 12px;
   text-align: left;
+  max-width: 240px;
 }
 
 .overlay-help.hidden { display: none; }
 
 .overlay-help li {
   display: grid;
-  grid-template-columns: 62px 1fr;
-  gap: 10px;
+  grid-template-columns: 58px 1fr;
+  gap: 8px;
   align-items: baseline;
 }
 
 .overlay-help b {
-  color: var(--text);
-  background: rgba(255, 255, 255, 0.07);
-  border-radius: 4px;
-  padding: 2px 0;
+  color: var(--ink);
+  background: var(--accent-2);
+  border: 2px solid var(--edge);
+  border-radius: 3px;
+  padding: 1px 0;
   text-align: center;
-  font-size: 11.5px;
+  font-size: 10px;
 }
 
-.overlay-help span { color: var(--muted); }
+.overlay-help span { color: #cfe9ff; }
+
+/* Keys panel ---------------------------------------------------------- */
+
+.keys ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 11px;
+  color: var(--ink-soft);
+  line-height: 1.7;
+}
+
+.keys b { color: var(--ink); }
 
 .keys-note {
-  margin: 10px 0 0;
-  padding-top: 8px;
-  border-top: 1px solid rgba(255, 255, 255, 0.07);
-  font-size: 11px;
-  color: var(--muted);
+  margin: 8px 0 0;
+  padding-top: 6px;
+  border-top: 2px solid #dfe4f2;
+  font-size: 10px;
+  color: var(--ink-soft);
 }
 
-.keys-note b { color: var(--text); }
+.keys-note b { color: var(--ink); }
+
+/* Touch controls ------------------------------------------------------ */
 
 #touch-controls {
   display: none;
   grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-  width: min(360px, 100%);
+  gap: 6px;
+  width: min(340px, 100%);
   touch-action: manipulation;
 }
 
 #touch-controls button {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  color: var(--text);
-  border-radius: 10px;
-  padding: 14px 0;
-  font-size: 18px;
   font-family: inherit;
+  font-weight: 700;
+  background: var(--panel);
+  border: 3px solid var(--edge);
+  border-radius: 4px;
+  color: var(--ink);
+  padding: 13px 0;
+  font-size: 17px;
   cursor: pointer;
+  box-shadow: inset 2px 2px 0 var(--hi), inset -2px -2px 0 var(--lo), 3px 3px 0 rgba(36, 34, 90, 0.3);
 }
 
-#touch-controls button:active { background: #1f2739; }
+#touch-controls button:active { transform: translate(2px, 2px); }
 
 @media (max-width: 760px), (pointer: coarse) {
   #touch-controls { display: grid; }
 }
 
-/* Narrow screens: hold / stats / next sit in a row above the board. */
 @media (max-width: 760px) {
-  body { padding: 10px; gap: 10px; justify-content: flex-start; }
+  body { padding: 8px; gap: 8px; justify-content: flex-start; }
 
   #game {
-    gap: 8px;
+    gap: 6px;
     grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-areas:
       "hold  stats next"
@@ -277,32 +301,34 @@ button:focus-visible {
     justify-items: center;
   }
 
-  .area-acts { width: 210px; }
-
-  .box { padding: 8px; width: 100%; }
+  .box { padding: 6px; width: 100%; }
   .area-hold, .area-stats, .area-next { align-self: stretch; }
   .area-keys { display: none; }
+  .area-acts { width: 210px; }
 
-  #board { width: 210px; height: 420px; }
-  #hold { width: 56px; height: 37px; }
-  #next { width: 56px; height: 140px; }
+  #board, #mascot { width: 210px; height: 420px; }
+  #hold { width: 60px; height: 46px; }
+  #next { width: 60px; height: 150px; }
+  #stats-canvas { width: 100%; height: auto; }
 
-  .stats dd { font-size: 15px; }
-  .overlay h1 { font-size: 26px; }
-  .overlay p { font-size: 13px; }
+  .overlay h1 { font-size: 24px; }
+  .overlay p { font-size: 12px; }
+  .overlay-help { font-size: 11px; }
 }
 </style>
 </head>
 <body>
+<div id="backdrop"></div>
+
 <div id="game">
   <section class="box area-hold">
-    <h2>Hold</h2>
-    <canvas id="hold" width="120" height="80"></canvas>
+    <canvas id="hold" class="panel-canvas" width="120" height="104"></canvas>
+    <h2 class="sr-only">Hold</h2>
   </section>
 
   <section class="box stats area-stats">
-    <h2>Stats</h2>
-    <dl>
+    <canvas id="stats-canvas" class="panel-canvas" width="128" height="122"></canvas>
+    <dl class="sr-only" aria-live="polite">
       <dt>Score</dt><dd id="score">0</dd>
       <dt>Lines</dt><dd id="lines">0</dd>
       <dt>Level</dt><dd id="level">1</dd>
@@ -315,9 +341,13 @@ button:focus-visible {
       <button type="button" id="btn-pause">Pause</button>
       <button type="button" id="btn-restart">Restart</button>
     </div>
+    <div class="toggles">
+      <button type="button" id="btn-mascot" aria-pressed="true">Character: On</button>
+    </div>
   </section>
 
   <main class="board-wrap area-board">
+    <canvas id="mascot" width="300" height="600" aria-hidden="true"></canvas>
     <canvas id="board" width="300" height="600"></canvas>
     <div id="overlay" class="overlay">
       <div class="overlay-card">
@@ -337,12 +367,11 @@ button:focus-visible {
   </main>
 
   <section class="box area-next">
-    <h2>Next</h2>
-    <canvas id="next" width="120" height="300"></canvas>
+    <canvas id="next" class="panel-canvas" width="120" height="320"></canvas>
+    <h2 class="sr-only">Next pieces</h2>
   </section>
 
   <section class="box keys area-keys">
-    <h2>Keys</h2>
     <ul>
       <li><b>&larr; &rarr;</b> Move</li>
       <li><b>&darr;</b> Soft drop</li>
@@ -846,25 +875,560 @@ button:focus-visible {
 });
 </script>
 <script>
+/* Pixel-art assets: block palette, 5x7 arcade font, and the mascot sprites.
+ * Pure data plus small canvas helpers — no game rules, no DOM lookups.
+ * Loads as a browser global (TetrisArt) or a CommonJS module. */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.TetrisArt = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  // Brighter than the engine's defaults — a candy arcade palette. These are
+  // presentation values, so they live here rather than in the rules engine.
+  var BLOCK_COLORS = {
+    I: '#2ce8f5',
+    J: '#3b5bff',
+    L: '#ff9a1f',
+    O: '#ffd93d',
+    S: '#3ddc84',
+    T: '#d94dff',
+    Z: '#ff4757'
+  };
+
+  function channels(hex) {
+    var n = parseInt(hex.slice(1), 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+
+  // amount > 0 mixes toward white, < 0 toward black.
+  function shade(hex, amount) {
+    var c = channels(hex);
+    var target = amount > 0 ? 255 : 0;
+    var t = Math.abs(amount);
+    for (var i = 0; i < 3; i++) {
+      c[i] = Math.round(c[i] + (target - c[i]) * t);
+    }
+    return 'rgb(' + c[0] + ',' + c[1] + ',' + c[2] + ')';
+  }
+
+  /* The classic Super Famicom puzzle block: a saturated core, a bright bevel
+   * along the top and left, a dark bevel along the bottom and right, and a
+   * hard black outline holding it all together. */
+  function drawBlock(ctx, px, py, size, color, alpha) {
+    var bevel = Math.max(2, Math.round(size * 0.16));
+    ctx.globalAlpha = alpha === undefined ? 1 : alpha;
+
+    ctx.fillStyle = shade(color, -0.55);
+    ctx.fillRect(px, py, size, size);
+
+    ctx.fillStyle = color;
+    ctx.fillRect(px + 1, py + 1, size - 2, size - 2);
+
+    ctx.fillStyle = shade(color, 0.55);
+    ctx.fillRect(px + 1, py + 1, size - 2, bevel);
+    ctx.fillRect(px + 1, py + 1, bevel, size - 2);
+
+    ctx.fillStyle = shade(color, -0.35);
+    ctx.fillRect(px + 1, py + size - 1 - bevel, size - 2, bevel);
+    ctx.fillRect(px + size - 1 - bevel, py + 1, bevel, size - 2);
+
+    // Inner core, kept clear of both bevels so the block still reads flat.
+    ctx.fillStyle = color;
+    ctx.fillRect(px + 1 + bevel, py + 1 + bevel,
+                 size - 2 - bevel * 2, size - 2 - bevel * 2);
+
+    // A single highlight pip in the top-left, the way the era's tiles did it.
+    ctx.fillStyle = shade(color, 0.85);
+    ctx.fillRect(px + 1 + bevel, py + 1 + bevel,
+                 Math.max(1, Math.round(size * 0.1)),
+                 Math.max(1, Math.round(size * 0.1)));
+
+    ctx.globalAlpha = 1;
+  }
+
+  // ---------------------------------------------------------------- 5x7 font
+
+  /* Each glyph is 7 rows of 5 columns; '#' is a lit pixel. Canvas has no
+   * pixel font available, and embedding one would mean an external file, so
+   * the arcade text is drawn from these by hand. */
+  var GLYPHS = {
+    A: ['.###.', '#...#', '#...#', '#####', '#...#', '#...#', '#...#'],
+    B: ['####.', '#...#', '#...#', '####.', '#...#', '#...#', '####.'],
+    C: ['.###.', '#...#', '#....', '#....', '#....', '#...#', '.###.'],
+    D: ['####.', '#...#', '#...#', '#...#', '#...#', '#...#', '####.'],
+    E: ['#####', '#....', '#....', '####.', '#....', '#....', '#####'],
+    F: ['#####', '#....', '#....', '####.', '#....', '#....', '#....'],
+    G: ['.###.', '#...#', '#....', '#.###', '#...#', '#...#', '.###.'],
+    H: ['#...#', '#...#', '#...#', '#####', '#...#', '#...#', '#...#'],
+    I: ['.###.', '..#..', '..#..', '..#..', '..#..', '..#..', '.###.'],
+    J: ['..###', '...#.', '...#.', '...#.', '...#.', '#..#.', '.##..'],
+    K: ['#...#', '#..#.', '#.#..', '##...', '#.#..', '#..#.', '#...#'],
+    L: ['#....', '#....', '#....', '#....', '#....', '#....', '#####'],
+    M: ['#...#', '##.##', '#.#.#', '#...#', '#...#', '#...#', '#...#'],
+    N: ['#...#', '##..#', '#.#.#', '#..##', '#...#', '#...#', '#...#'],
+    O: ['.###.', '#...#', '#...#', '#...#', '#...#', '#...#', '.###.'],
+    P: ['####.', '#...#', '#...#', '####.', '#....', '#....', '#....'],
+    Q: ['.###.', '#...#', '#...#', '#...#', '#.#.#', '#..#.', '.##.#'],
+    R: ['####.', '#...#', '#...#', '####.', '#.#..', '#..#.', '#...#'],
+    S: ['.####', '#....', '#....', '.###.', '....#', '....#', '####.'],
+    T: ['#####', '..#..', '..#..', '..#..', '..#..', '..#..', '..#..'],
+    U: ['#...#', '#...#', '#...#', '#...#', '#...#', '#...#', '.###.'],
+    V: ['#...#', '#...#', '#...#', '#...#', '#...#', '.#.#.', '..#..'],
+    W: ['#...#', '#...#', '#...#', '#...#', '#.#.#', '##.##', '#...#'],
+    X: ['#...#', '#...#', '.#.#.', '..#..', '.#.#.', '#...#', '#...#'],
+    Y: ['#...#', '#...#', '.#.#.', '..#..', '..#..', '..#..', '..#..'],
+    Z: ['#####', '....#', '...#.', '..#..', '.#...', '#....', '#####'],
+    0: ['.###.', '#...#', '#..##', '#.#.#', '##..#', '#...#', '.###.'],
+    1: ['..#..', '.##..', '..#..', '..#..', '..#..', '..#..', '.###.'],
+    2: ['.###.', '#...#', '....#', '...#.', '..#..', '.#...', '#####'],
+    3: ['#####', '...#.', '..#..', '...#.', '....#', '#...#', '.###.'],
+    4: ['...#.', '..##.', '.#.#.', '#..#.', '#####', '...#.', '...#.'],
+    5: ['#####', '#....', '####.', '....#', '....#', '#...#', '.###.'],
+    6: ['..##.', '.#...', '#....', '####.', '#...#', '#...#', '.###.'],
+    7: ['#####', '....#', '...#.', '..#..', '.#...', '.#...', '.#...'],
+    8: ['.###.', '#...#', '#...#', '.###.', '#...#', '#...#', '.###.'],
+    9: ['.###.', '#...#', '#...#', '.####', '....#', '...#.', '.##..'],
+    ' ': ['.....', '.....', '.....', '.....', '.....', '.....', '.....'],
+    '-': ['.....', '.....', '.....', '#####', '.....', '.....', '.....'],
+    '.': ['.....', '.....', '.....', '.....', '.....', '.....', '..#..'],
+    ',': ['.....', '.....', '.....', '.....', '.....', '..#..', '.#...'],
+    ':': ['.....', '..#..', '.....', '.....', '.....', '..#..', '.....'],
+    '!': ['..#..', '..#..', '..#..', '..#..', '..#..', '.....', '..#..'],
+    '?': ['.###.', '#...#', '....#', '...#.', '..#..', '.....', '..#..'],
+    '+': ['.....', '..#..', '..#..', '#####', '..#..', '..#..', '.....'],
+    '/': ['....#', '....#', '...#.', '..#..', '.#...', '#....', '#....'],
+    "'": ['..#..', '..#..', '.....', '.....', '.....', '.....', '.....']
+  };
+
+  var GLYPH_W = 5, GLYPH_H = 7, TRACKING = 1;
+
+  function textWidth(text, scale) {
+    if (!text.length) return 0;
+    return (text.length * (GLYPH_W + TRACKING) - TRACKING) * scale;
+  }
+
+  /* Draws `text` with its top-left at (x, y). `align` accepts 'left' or
+   * 'center'; centering is done in whole pixels so glyphs stay on the grid. */
+  function drawText(ctx, text, x, y, scale, color, align) {
+    text = String(text).toUpperCase();
+    var startX = x;
+    if (align === 'center') startX = Math.round(x - textWidth(text, scale) / 2);
+
+    ctx.fillStyle = color;
+    for (var i = 0; i < text.length; i++) {
+      var glyph = GLYPHS[text[i]] || GLYPHS['?'];
+      var gx = startX + i * (GLYPH_W + TRACKING) * scale;
+      for (var r = 0; r < GLYPH_H; r++) {
+        for (var c = 0; c < GLYPH_W; c++) {
+          if (glyph[r][c] !== '#') continue;
+          ctx.fillRect(gx + c * scale, y + r * scale, scale, scale);
+        }
+      }
+    }
+  }
+
+  // Same text stamped as a hard drop shadow first, arcade-style.
+  function drawTextShadow(ctx, text, x, y, scale, color, shadowColor, align) {
+    drawText(ctx, text, x + scale, y + scale, scale, shadowColor, align);
+    drawText(ctx, text, x, y, scale, color, align);
+  }
+
+  // -------------------------------------------------------------- characters
+
+  /* The mascots are authored as ordered shape ops rather than raw pixel
+   * grids: each is rasterised at its native 48x96 and then upscaled with
+   * smoothing disabled, which produces genuine chunky pixel art while
+   * staying editable. Sitting behind the playfield at low opacity, it is
+   * silhouette and colour blocking that read — so the shapes are bold and
+   * the detail is deliberately coarse.
+   *
+   * Op shapes: { e: [cx, cy, rx, ry] } ellipse, { r: [x, y, w, h] } rect,
+   * { p: [[x, y], ...] } polygon. Every op carries `c`, its colour.
+   * Ops paint in order, so later ops layer over earlier ones. */
+
+  function drawOps(ctx, ops) {
+    for (var i = 0; i < ops.length; i++) {
+      var o = ops[i];
+      ctx.fillStyle = o.c;
+      if (o.e) {
+        ctx.beginPath();
+        ctx.ellipse(o.e[0], o.e[1], o.e[2], o.e[3], 0, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (o.r) {
+        ctx.fillRect(o.r[0], o.r[1], o.r[2], o.r[3]);
+      } else if (o.p) {
+        ctx.beginPath();
+        ctx.moveTo(o.p[0][0], o.p[0][1]);
+        for (var j = 1; j < o.p.length; j++) ctx.lineTo(o.p[j][0], o.p[j][1]);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+  }
+
+  var SKIN = '#ffe0c8', SKIN_S = '#f0cbb0';
+
+  // Character A — cheerful, twin-tailed, pink.
+  var MIKA = {
+    width: 48,
+    height: 96,
+    body: [
+      { e: [24, 27, 16, 19], c: '#e26aa5' },
+      // Twin tails sweep out and down; earlier versions sat too low and
+      // read as drooping ears.
+      { p: [[14, 20], [4, 25], [1, 41], [8, 46], [11, 33], [16, 26]], c: '#e26aa5' },
+      { p: [[34, 20], [44, 25], [47, 41], [40, 46], [37, 33], [32, 26]], c: '#e26aa5' },
+      { p: [[13, 23], [7, 27], [5, 39], [9, 42], [12, 32]], c: '#ff9ec4' },
+      { p: [[35, 23], [41, 27], [43, 39], [39, 42], [36, 32]], c: '#ff9ec4' },
+      { e: [24, 30, 12.5, 13.5], c: SKIN },
+      // Side locks stop short of the eyes, which sit at x=18 and x=30.
+      { e: [11, 30, 3.5, 9], c: '#e26aa5' },
+      { e: [37, 30, 3.5, 9], c: '#e26aa5' },
+      { e: [24, 19, 13, 8], c: '#ff9ec4' },
+      { e: [19, 16, 5, 3], c: '#ffd0e4' },
+      { p: [[23, 9], [27, 6], [28, 11], [25, 12]], c: '#ff9ec4' },
+      { r: [21, 42, 6, 5], c: SKIN_S },
+      { p: [[15, 46], [33, 46], [38, 73], [10, 73]], c: '#ff4d94' },
+      { r: [18, 44, 12, 4], c: '#ffffff' },
+      { e: [12, 54, 5, 10], c: '#ff4d94' },
+      { e: [36, 54, 5, 10], c: '#ff4d94' },
+      { e: [11, 64, 4, 4], c: SKIN },
+      { e: [37, 64, 4, 4], c: SKIN },
+      { p: [[10, 70], [38, 70], [43, 84], [5, 84]], c: '#ffd93d' },
+      { r: [5, 81, 38, 3], c: '#ffffff' },
+      { r: [17, 84, 6, 9], c: SKIN },
+      { r: [25, 84, 6, 9], c: SKIN },
+      { r: [15, 92, 9, 4], c: '#5a3fd0' },
+      { r: [24, 92, 9, 4], c: '#5a3fd0' }
+    ],
+    faces: {
+      idle: [
+        { e: [18, 30, 3.2, 4], c: '#ffffff' },
+        { e: [30, 30, 3.2, 4], c: '#ffffff' },
+        { e: [18, 31, 2.2, 2.8], c: '#7a3fd0' },
+        { e: [30, 31, 2.2, 2.8], c: '#7a3fd0' },
+        { r: [16, 28, 2, 2], c: '#ffffff' },
+        { r: [28, 28, 2, 2], c: '#ffffff' },
+        { e: [13, 35, 3, 2], c: '#ff8fb0' },
+        { e: [35, 35, 3, 2], c: '#ff8fb0' },
+        { e: [24, 37, 2, 1.4], c: '#a02b56' }
+      ],
+      happy: [
+        { e: [18, 30, 3.2, 3.6], c: '#ffffff' },
+        { e: [30, 30, 3.2, 3.6], c: '#ffffff' },
+        { e: [18, 31, 2.4, 2.6], c: '#7a3fd0' },
+        { e: [30, 31, 2.4, 2.6], c: '#7a3fd0' },
+        { r: [16, 28, 2, 2], c: '#ffffff' },
+        { r: [28, 28, 2, 2], c: '#ffffff' },
+        { e: [13, 35, 3.4, 2.2], c: '#ff7aa2' },
+        { e: [35, 35, 3.4, 2.2], c: '#ff7aa2' },
+        { e: [24, 37, 3.4, 2.4], c: '#a02b56' },
+        { e: [24, 36, 2.4, 1], c: '#ffffff' }
+      ],
+      cheer: [
+        { p: [[14, 32], [18, 27], [22, 32], [20, 32], [18, 29.5], [16, 32]], c: '#3a2a5a' },
+        { p: [[26, 32], [30, 27], [34, 32], [32, 32], [30, 29.5], [28, 32]], c: '#3a2a5a' },
+        { e: [13, 35, 3.6, 2.4], c: '#ff5f92' },
+        { e: [35, 35, 3.6, 2.4], c: '#ff5f92' },
+        { e: [24, 38, 4, 3], c: '#a02b56' },
+        { e: [24, 36.5, 2.6, 1.1], c: '#ffffff' }
+      ],
+      panic: [
+        { e: [18, 30, 3.8, 4.6], c: '#ffffff' },
+        { e: [30, 30, 3.8, 4.6], c: '#ffffff' },
+        { e: [18, 30, 1.2, 1.6], c: '#3a2a5a' },
+        { e: [30, 30, 1.2, 1.6], c: '#3a2a5a' },
+        { e: [24, 38, 1.8, 2.2], c: '#a02b56' },
+        { e: [37, 21, 2, 3], c: '#8fe3ff' },
+        { e: [13, 35, 2.6, 1.6], c: '#ffb4c8' },
+        { e: [35, 35, 2.6, 1.6], c: '#ffb4c8' }
+      ],
+      lose: [
+        { p: [[15, 27], [16.5, 26], [21, 32], [19.5, 33]], c: '#3a2a5a' },
+        { p: [[19.5, 26], [21, 27], [16.5, 33], [15, 32]], c: '#3a2a5a' },
+        { p: [[27, 27], [28.5, 26], [33, 32], [31.5, 33]], c: '#3a2a5a' },
+        { p: [[31.5, 26], [33, 27], [28.5, 33], [27, 32]], c: '#3a2a5a' },
+        { p: [[20, 39], [24, 36], [28, 39], [24, 37.6]], c: '#a02b56' },
+        { e: [13, 35, 2.4, 1.4], c: '#c9b8cc' },
+        { e: [35, 35, 2.4, 1.4], c: '#c9b8cc' }
+      ]
+    }
+  };
+
+  // Character B — the rival who takes over from level 5. Cool, long-haired,
+  // deliberately a different silhouette so the swap reads at a glance.
+  var REI = {
+    width: 48,
+    height: 96,
+    body: [
+      { e: [24, 28, 18, 21], c: '#4a3fa8' },
+      // Tapered fall rather than a full-width slab, so the figure reads.
+      { p: [[7, 30], [41, 30], [38, 72], [32, 77], [16, 77], [10, 72]], c: '#4a3fa8' },
+      { p: [[9, 33], [14, 33], [13, 70], [10, 68]], c: '#7a6ce0' },
+      { p: [[34, 33], [39, 33], [38, 68], [35, 70]], c: '#7a6ce0' },
+      { e: [24, 29, 12.5, 14], c: SKIN },
+      { e: [24, 16, 13.5, 9], c: '#4a3fa8' },
+      { r: [11, 13, 26, 8], c: '#4a3fa8' },
+      { p: [[11, 20], [37, 20], [35, 25], [13, 25]], c: '#4a3fa8' },
+      { r: [17, 11, 5, 4], c: '#9d8cff' },
+      { r: [21, 42, 6, 5], c: SKIN_S },
+      { p: [[14, 46], [34, 46], [39, 79], [9, 79]], c: '#2b3fa0' },
+      { p: [[19, 45], [29, 45], [24, 62]], c: '#7fe3f0' },
+      { e: [11, 56, 5, 12], c: '#2b3fa0' },
+      { e: [37, 56, 5, 12], c: '#2b3fa0' },
+      { e: [10, 67, 4, 4], c: SKIN },
+      { e: [38, 67, 4, 4], c: SKIN },
+      { r: [12, 67, 24, 4], c: '#ffd93d' },
+      { r: [17, 79, 6, 12], c: '#3a3060' },
+      { r: [25, 79, 6, 12], c: '#3a3060' },
+      { r: [15, 90, 9, 6], c: '#1a1636' },
+      { r: [24, 90, 9, 6], c: '#1a1636' }
+    ],
+    faces: {
+      idle: [
+        { e: [18, 30, 3.2, 3.4], c: '#ffffff' },
+        { e: [30, 30, 3.2, 3.4], c: '#ffffff' },
+        { e: [18, 30, 2.2, 2.6], c: '#e03a5a' },
+        { e: [30, 30, 2.2, 2.6], c: '#e03a5a' },
+        { r: [16, 28, 2, 2], c: '#ffffff' },
+        { r: [28, 28, 2, 2], c: '#ffffff' },
+        { r: [13, 25, 6, 1.6], c: '#3a2a5a' },
+        { r: [29, 25, 6, 1.6], c: '#3a2a5a' },
+        { r: [22, 37, 4, 1.2], c: '#a02b56' }
+      ],
+      happy: [
+        { e: [18, 30, 3.2, 3.2], c: '#ffffff' },
+        { e: [30, 30, 3.2, 3.2], c: '#ffffff' },
+        { e: [18, 30, 2.2, 2.4], c: '#e03a5a' },
+        { e: [30, 30, 2.2, 2.4], c: '#e03a5a' },
+        { r: [16, 28, 2, 2], c: '#ffffff' },
+        { r: [28, 28, 2, 2], c: '#ffffff' },
+        { p: [[21, 37], [27, 37], [24, 39.5]], c: '#a02b56' },
+        { e: [13, 34, 2.6, 1.6], c: '#ff9ec4' },
+        { e: [35, 34, 2.6, 1.6], c: '#ff9ec4' }
+      ],
+      cheer: [
+        { p: [[14, 31], [18, 27], [22, 31], [20, 31], [18, 29], [16, 31]], c: '#3a2a5a' },
+        { p: [[26, 31], [30, 27], [34, 31], [32, 31], [30, 29], [28, 31]], c: '#3a2a5a' },
+        { e: [24, 38, 3.4, 2.6], c: '#a02b56' },
+        { e: [24, 36.8, 2.2, 1], c: '#ffffff' },
+        { e: [13, 34, 3.2, 2], c: '#ff7aa2' },
+        { e: [35, 34, 3.2, 2], c: '#ff7aa2' }
+      ],
+      panic: [
+        { e: [18, 30, 3.6, 4.4], c: '#ffffff' },
+        { e: [30, 30, 3.6, 4.4], c: '#ffffff' },
+        { e: [18, 30, 1.1, 1.5], c: '#e03a5a' },
+        { e: [30, 30, 1.1, 1.5], c: '#e03a5a' },
+        { r: [13, 24, 6, 1.6], c: '#3a2a5a' },
+        { r: [29, 24, 6, 1.6], c: '#3a2a5a' },
+        { e: [24, 38, 1.6, 2], c: '#a02b56' },
+        { e: [37, 21, 2, 3], c: '#8fe3ff' }
+      ],
+      lose: [
+        { p: [[15, 27], [16.5, 26], [21, 32], [19.5, 33]], c: '#3a2a5a' },
+        { p: [[19.5, 26], [21, 27], [16.5, 33], [15, 32]], c: '#3a2a5a' },
+        { p: [[27, 27], [28.5, 26], [33, 32], [31.5, 33]], c: '#3a2a5a' },
+        { p: [[31.5, 26], [33, 27], [28.5, 33], [27, 32]], c: '#3a2a5a' },
+        { p: [[20, 39], [24, 36], [28, 39], [24, 37.6]], c: '#a02b56' }
+      ]
+    }
+  };
+
+  var CHARACTERS = { mika: MIKA, rei: REI };
+  var CHARACTER_ORDER = ['mika', 'rei'];
+
+  var scratch = null;
+
+  /* Rasterises the character at 1:1 then blits it upscaled with smoothing
+   * off, so the shapes become hard-edged pixels rather than smooth curves. */
+  function drawCharacter(ctx, ch, face, x, y, scale) {
+    if (!scratch) {
+      if (typeof document === 'undefined') return false;
+      scratch = document.createElement('canvas');
+    }
+    scratch.width = ch.width;
+    scratch.height = ch.height;
+    var sctx = scratch.getContext('2d');
+    sctx.clearRect(0, 0, ch.width, ch.height);
+
+    drawOps(sctx, ch.body);
+    drawOps(sctx, ch.faces[face] || ch.faces.idle);
+
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(scratch, 0, 0, ch.width, ch.height,
+                  x, y, ch.width * scale, ch.height * scale);
+    return true;
+  }
+
+  return {
+    BLOCK_COLORS: BLOCK_COLORS,
+    shade: shade,
+    drawBlock: drawBlock,
+    GLYPHS: GLYPHS,
+    GLYPH_W: GLYPH_W,
+    GLYPH_H: GLYPH_H,
+    TRACKING: TRACKING,
+    textWidth: textWidth,
+    drawText: drawText,
+    drawTextShadow: drawTextShadow,
+    CHARACTERS: CHARACTERS,
+    CHARACTER_ORDER: CHARACTER_ORDER,
+    drawOps: drawOps,
+    drawCharacter: drawCharacter
+  };
+});
+</script>
+<script>
+/* Visual effects: particle burst, screen shake, and motion easing.
+ * Pure maths over a fixed pool — no game rules, no DOM.
+ * Loads as a browser global (TetrisFx) or a CommonJS module. */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.TetrisFx = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  var MAX_PARTICLES = 400;
+  var GRAVITY = 0.0016;      // px per ms^2
+  var SHAKE_CAP = 9;         // px, so it never becomes unpleasant
+
+  function Fx() {
+    this.particles = [];
+    for (var i = 0; i < MAX_PARTICLES; i++) {
+      this.particles.push({ life: 0, ttl: 1, x: 0, y: 0, vx: 0, vy: 0, size: 0, color: '#fff' });
+    }
+    this.cursor = 0;
+    this.shake = 0;
+    this.shakeX = 0;
+    this.shakeY = 0;
+  }
+
+  // Recycling the oldest slot keeps allocation at zero during a burst.
+  Fx.prototype.emit = function (x, y, color, count, spread) {
+    for (var i = 0; i < count; i++) {
+      var p = this.particles[this.cursor];
+      this.cursor = (this.cursor + 1) % MAX_PARTICLES;
+
+      var angle = Math.random() * Math.PI * 2;
+      var speed = (0.06 + Math.random() * 0.20) * (spread || 1);
+      p.x = x;
+      p.y = y;
+      p.vx = Math.cos(angle) * speed;
+      p.vy = Math.sin(angle) * speed - 0.12;   // biased upward, so it pops
+      p.size = 2 + Math.floor(Math.random() * 3);
+      p.color = color;
+      p.ttl = 420 + Math.random() * 320;
+      p.life = p.ttl;
+    }
+  };
+
+  // Burst along a cleared row: sampled across its width, not per pixel.
+  Fx.prototype.burstRow = function (y, width, colors, cell) {
+    for (var i = 0; i < colors.length; i++) {
+      var color = colors[i];
+      if (!color) continue;
+      this.emit(i * cell + cell / 2, y + cell / 2, color, 8, 1.3);
+    }
+    void width;
+  };
+
+  Fx.prototype.addShake = function (amount) {
+    this.shake = Math.min(SHAKE_CAP, this.shake + amount);
+  };
+
+  Fx.prototype.update = function (dt) {
+    for (var i = 0; i < MAX_PARTICLES; i++) {
+      var p = this.particles[i];
+      if (p.life <= 0) continue;
+      p.life -= dt;
+      p.vy += GRAVITY * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+    }
+
+    if (this.shake > 0.05) {
+      this.shake *= Math.pow(0.86, dt / 16.67);   // frame-rate independent decay
+      this.shakeX = (Math.random() * 2 - 1) * this.shake;
+      this.shakeY = (Math.random() * 2 - 1) * this.shake;
+    } else {
+      this.shake = 0;
+      this.shakeX = 0;
+      this.shakeY = 0;
+    }
+  };
+
+  Fx.prototype.draw = function (ctx) {
+    for (var i = 0; i < MAX_PARTICLES; i++) {
+      var p = this.particles[i];
+      if (p.life <= 0) continue;
+      var t = p.life / p.ttl;
+      ctx.globalAlpha = t > 0.7 ? 1 : t / 0.7;
+      ctx.fillStyle = p.color;
+      ctx.fillRect(Math.round(p.x), Math.round(p.y), p.size, p.size);
+    }
+    ctx.globalAlpha = 1;
+  };
+
+  Fx.prototype.activeCount = function () {
+    var n = 0;
+    for (var i = 0; i < MAX_PARTICLES; i++) if (this.particles[i].life > 0) n++;
+    return n;
+  };
+
+  Fx.prototype.clear = function () {
+    for (var i = 0; i < MAX_PARTICLES; i++) this.particles[i].life = 0;
+    this.shake = 0;
+    this.shakeX = 0;
+    this.shakeY = 0;
+  };
+
+  /* Frame-rate independent exponential approach. `rate` is roughly the
+   * fraction of the remaining distance covered per 16.7ms frame. */
+  function approach(current, target, rate, dt) {
+    var t = 1 - Math.pow(1 - rate, dt / 16.67);
+    var next = current + (target - current) * t;
+    return Math.abs(target - next) < 0.001 ? target : next;
+  }
+
+  return {
+    Fx: Fx,
+    approach: approach,
+    MAX_PARTICLES: MAX_PARTICLES,
+    SHAKE_CAP: SHAKE_CAP
+  };
+});
+</script>
+<script>
 /* Tetris — rendering, input and the animation loop.
- * All game rules live in engine.js (TetrisEngine). */
+ * Game rules live in engine.js; pixel assets in sprites.js; effects in fx.js. */
 (function () {
   'use strict';
 
   var E = window.TetrisEngine;
-  var COLS = E.COLS, ROWS = E.ROWS, HIDDEN = E.HIDDEN, TOTAL_ROWS = E.TOTAL_ROWS;
-  var PIECES = E.PIECES;
+  var A = window.TetrisArt;
+  var FX = window.TetrisFx;
 
-  var CELL = 30;            // board canvas is 300x600
-  var PREVIEW_CELL = 20;
+  var COLS = E.COLS, ROWS = E.ROWS, HIDDEN = E.HIDDEN, TOTAL_ROWS = E.TOTAL_ROWS;
+
+  var CELL = 30;
+  var PREVIEW_CELL = 18;
   var CLEAR_DELAY = 140;
-  var DAS = 150;            // ms before auto-repeat kicks in
-  var ARR = 33;             // ms between auto-repeats
+  var DAS = 150;
+  var ARR = 33;
+
+  var INK = '#191a4a';
+  var LABEL = '#d4297f';       // pink reads clearly at 1x glyph size on white
 
   var boardCanvas = document.getElementById('board');
   var boardCtx = boardCanvas.getContext('2d');
+  var mascotCanvas = document.getElementById('mascot');
+  var mascotCtx = mascotCanvas.getContext('2d');
   var nextCtx = document.getElementById('next').getContext('2d');
   var holdCtx = document.getElementById('hold').getContext('2d');
+  var statsCtx = document.getElementById('stats-canvas').getContext('2d');
+  var backdrop = document.getElementById('backdrop');
   var overlay = document.getElementById('overlay');
   var overlayTitle = document.getElementById('overlay-title');
   var overlayText = document.getElementById('overlay-text');
@@ -872,22 +1436,207 @@ button:focus-visible {
   var overlayHelp = document.getElementById('overlay-help');
   var pauseBtn = document.getElementById('btn-pause');
   var restartBtn = document.getElementById('btn-restart');
+  var mascotBtn = document.getElementById('btn-mascot');
   var scoreEl = document.getElementById('score');
   var linesEl = document.getElementById('lines');
   var levelEl = document.getElementById('level');
   var bestEl = document.getElementById('best');
 
+  [boardCtx, mascotCtx, nextCtx, holdCtx, statsCtx].forEach(function (ctx) {
+    ctx.imageSmoothingEnabled = false;
+  });
+
   var game = new E.Game({ clearDelay: CLEAR_DELAY });
+  var fx = new FX.Fx();
   var wasOver = false;
   var input = { left: false, right: false };
   var dasDir = 0, dasTimer = 0, arrTimer = 0;
   var lastFrame = 0;
 
+  function blockColor(type) {
+    return A.BLOCK_COLORS[type] || E.PIECES[type].color;
+  }
+
+  // --------------------------------------------------------- visual tracking
+
+  // The engine owns cell positions; these ease toward them so pieces glide.
+  var visual = { x: 0, y: 0, squash: 0 };
+  var pieceRef = null;
+  var trail = null;
+  var prevClearRows = null;
+  var prevLevel = 1;
+
+  function resetVisual() {
+    if (!game.piece) return;
+    visual.x = game.piece.x;
+    visual.y = game.piece.y;
+    visual.squash = 0;
+  }
+
+  function trackPiece(dt) {
+    if (!game.piece) { pieceRef = null; return; }
+
+    // A new piece must appear where it spawns, never slide in from the last.
+    if (game.piece !== pieceRef) {
+      pieceRef = game.piece;
+      resetVisual();
+      return;
+    }
+    if (game.clearRows) return;    // hold still while rows are flashing
+
+    visual.x = FX.approach(visual.x, game.piece.x, 0.55, dt);
+    visual.y = FX.approach(visual.y, game.piece.y, 0.45, dt);
+    if (visual.squash > 0) visual.squash = Math.max(0, visual.squash - dt / 160);
+  }
+
+  // ------------------------------------------------------------------ events
+
+  function onHardDrop(distance, cells, px, py) {
+    if (distance > 0) {
+      trail = { cells: cells, x: px, from: py - distance, to: py, life: 200, ttl: 200 };
+    }
+    fx.addShake(1.5 + Math.min(distance, 20) * 0.35);
+    visual.squash = 1;
+
+    var n = cells.length;
+    for (var r = 0; r < n; r++) {
+      for (var c = 0; c < n; c++) {
+        if (!cells[r][c]) continue;
+        var isFloor = r + 1 >= n || !cells[r + 1][c];
+        if (!isFloor) continue;
+        var sx = (px + c) * CELL + CELL / 2;
+        var sy = (py + r - HIDDEN) * CELL + CELL;
+        if (sy > 0) fx.emit(sx, sy, '#ffffff', 3, 0.7);
+      }
+    }
+  }
+
+  // Rows still hold their blocks while the clear animation runs, so colours
+  // can be sampled straight off the grid before it collapses.
+  function onLinesCleared(rows) {
+    for (var i = 0; i < rows.length; i++) {
+      var gy = rows[i];
+      var colors = [];
+      for (var gx = 0; gx < COLS; gx++) {
+        var type = game.grid[gy][gx];
+        colors.push(type ? blockColor(type) : null);
+      }
+      fx.burstRow((gy - HIDDEN) * CELL, COLS * CELL, colors, CELL);
+    }
+    fx.addShake(2 + rows.length * 1.6);
+  }
+
+  function detectEvents() {
+    if (game.clearRows && !prevClearRows) onLinesCleared(game.clearRows);
+    prevClearRows = game.clearRows;
+
+    if (game.level !== prevLevel) {
+      prevLevel = game.level;
+      backdrop.style.filter = 'saturate(' + (1.05 + game.level * 0.06) +
+                              ') hue-rotate(' + ((game.level - 1) * 14) + 'deg)';
+    }
+  }
+
+  // ------------------------------------------------------------------ mascot
+
+  var mascotOn = true;
+  var mascotScale = 5;
+  var mascotBuffer = document.createElement('canvas');
+  var mascotBufferCtx = mascotBuffer.getContext('2d');
+  var mascotState = { name: null, face: null, drawn: false };
+  var mascotAlpha = 0.25;
+  var mascotPulse = 0;
+  var faceHold = 0;
+  var currentFace = 'idle';
+
+  function characterName() {
+    var names = A.CHARACTER_ORDER;
+    if (!names || !names.length) return null;
+    return game.level >= 5 && names.length > 1 ? names[1] : names[0];
+  }
+
+  function stackHeight() {
+    for (var y = HIDDEN; y < TOTAL_ROWS; y++) {
+      for (var x = 0; x < COLS; x++) {
+        if (game.grid[y][x]) return TOTAL_ROWS - y;
+      }
+    }
+    return 0;
+  }
+
+  function wantedFace() {
+    if (game.status === 'over') return 'lose';
+    if (game.messageTimer > 0 && /TETRIS|T-SPIN|PERFECT/.test(game.message)) return 'cheer';
+    if (game.messageTimer > 0) return 'happy';
+    if (stackHeight() > ROWS * 0.7) return 'panic';
+    return 'idle';
+  }
+
+  // A short hold stops the expression flickering between frames.
+  function updateFace(dt) {
+    faceHold -= dt;
+    var want = wantedFace();
+    var urgent = want === 'lose' || want === 'cheer';
+    if (want !== currentFace && (faceHold <= 0 || urgent)) {
+      currentFace = want;
+      faceHold = 400;
+    }
+    if (game.messageTimer > 0 && /TETRIS|T-SPIN|PERFECT/.test(game.message)) {
+      mascotPulse = 1;
+    }
+    if (mascotPulse > 0) mascotPulse = Math.max(0, mascotPulse - dt / 700);
+  }
+
+  /* Only the upper half of the character is kept. Her legs and skirt are big
+   * flat mid-tones that turn to muddy slabs behind a stack, so the sprite is
+   * faded out above the play area and the expressive part is what remains. */
+  function composeMascot(name, face) {
+    var ch = A.CHARACTERS[name];
+    if (!ch) return false;
+    var w = ch.width * mascotScale;
+    var h = ch.height * mascotScale;
+    mascotBuffer.width = w;
+    mascotBuffer.height = h;
+    mascotBufferCtx.imageSmoothingEnabled = false;
+    mascotBufferCtx.clearRect(0, 0, w, h);
+    A.drawCharacter(mascotBufferCtx, ch, face, 0, 0, mascotScale);
+
+    var fade = mascotBufferCtx.createLinearGradient(0, h * 0.42, 0, h * 0.78);
+    fade.addColorStop(0, 'rgba(0,0,0,1)');
+    fade.addColorStop(1, 'rgba(0,0,0,0)');
+    mascotBufferCtx.globalCompositeOperation = 'destination-in';
+    mascotBufferCtx.fillStyle = fade;
+    mascotBufferCtx.fillRect(0, 0, w, h);
+    mascotBufferCtx.globalCompositeOperation = 'source-over';
+    return true;
+  }
+
+  function drawMascot() {
+    var w = mascotCanvas.width, h = mascotCanvas.height;
+    mascotCtx.clearRect(0, 0, w, h);
+    if (!mascotOn || !A.CHARACTERS) return;
+
+    var name = characterName();
+    if (!name) return;
+
+    if (mascotState.name !== name || mascotState.face !== currentFace) {
+      mascotState.drawn = composeMascot(name, currentFace);
+      mascotState.name = name;
+      mascotState.face = currentFace;
+    }
+    if (!mascotState.drawn) return;
+
+    mascotCtx.globalAlpha = mascotAlpha + mascotPulse * 0.2;
+    mascotCtx.drawImage(mascotBuffer,
+      Math.round((w - mascotBuffer.width) / 2), 30);
+    mascotCtx.globalAlpha = 1;
+  }
+
   // ------------------------------------------------------------------ scores
 
   function bestScore() {
     try { return parseInt(localStorage.getItem('tetris-best') || '0', 10) || 0; }
-    catch (e) { return 0; }   // storage blocked — scores just aren't persisted
+    catch (e) { return 0; }
   }
 
   function saveBest(value) {
@@ -896,7 +1645,6 @@ button:focus-visible {
 
   // ----------------------------------------------------------------- overlay
 
-  // `help` shows the first-run control summary; only the title screen needs it.
   function setOverlay(title, text, button, help) {
     if (title === null) {
       overlay.classList.add('hidden');
@@ -909,9 +1657,7 @@ button:focus-visible {
     overlay.classList.remove('hidden');
   }
 
-  function showTitle() {
-    setOverlay('TETRIS', '', 'Play', true);
-  }
+  function showTitle() { setOverlay('TETRIS', '', 'Play', true); }
 
   function showGameOver() {
     var best = bestScore();
@@ -938,46 +1684,246 @@ button:focus-visible {
   }
 
   // ------------------------------------------------------------------- stats
-  // Soft and hard drops score between locks, so this runs every frame and
-  // only touches the DOM when a value actually changed.
 
   var shown = { score: -1, lines: -1, level: -1, best: -1 };
 
-  function updateStats() {
-    if (shown.score !== game.score) {
-      scoreEl.textContent = game.score.toLocaleString();
-      shown.score = game.score;
-    }
-    if (shown.lines !== game.lines) {
-      linesEl.textContent = game.lines;
-      shown.lines = game.lines;
-    }
-    if (shown.level !== game.level) {
-      levelEl.textContent = game.level;
-      shown.level = game.level;
-    }
+  function pad(value, width) {
+    var s = String(value);
+    while (s.length < width) s = '0' + s;
+    return s;
+  }
+
+  function drawStats() {
     var best = Math.max(bestScore(), game.score);
-    if (shown.best !== best) {
-      bestEl.textContent = best.toLocaleString();
-      shown.best = best;
+    if (shown.score === game.score && shown.lines === game.lines &&
+        shown.level === game.level && shown.best === best) {
+      return;                      // nothing changed; skip the repaint
+    }
+    shown.score = game.score;
+    shown.lines = game.lines;
+    shown.level = game.level;
+    shown.best = best;
+
+    scoreEl.textContent = game.score;
+    linesEl.textContent = game.lines;
+    levelEl.textContent = game.level;
+    bestEl.textContent = best;
+
+    var c = statsCtx.canvas;
+    statsCtx.clearRect(0, 0, c.width, c.height);
+    var rows = [
+      ['SCORE', pad(Math.min(game.score, 9999999), 7)],
+      ['LINES', pad(Math.min(game.lines, 999), 3)],
+      ['LEVEL', pad(Math.min(game.level, 99), 2)],
+      ['BEST', pad(Math.min(best, 9999999), 7)]
+    ];
+    for (var i = 0; i < rows.length; i++) {
+      var y = 4 + i * 31;
+      A.drawText(statsCtx, rows[i][0], 4, y, 1, LABEL);
+      A.drawTextShadow(statsCtx, rows[i][1], 4, y + 10, 2, INK, 'rgba(0,0,0,0.18)');
     }
   }
 
-  // ------------------------------------------------------------------- input
+  // ------------------------------------------------------------------ render
+
+  /* No opaque fill here: the well colour comes from .board-wrap in CSS and
+   * the mascot canvas sits between it and this one, so painting a background
+   * would bury the character. */
+  function drawWell(w, h) {
+    boardCtx.strokeStyle = 'rgba(255,255,255,0.05)';
+    boardCtx.lineWidth = 1;
+    for (var x = 1; x < COLS; x++) {
+      boardCtx.beginPath();
+      boardCtx.moveTo(x * CELL + 0.5, 0);
+      boardCtx.lineTo(x * CELL + 0.5, h);
+      boardCtx.stroke();
+    }
+    for (var y = 1; y < ROWS; y++) {
+      boardCtx.beginPath();
+      boardCtx.moveTo(0, y * CELL + 0.5);
+      boardCtx.lineTo(w, y * CELL + 0.5);
+      boardCtx.stroke();
+    }
+  }
+
+  function drawStack() {
+    for (var gy = HIDDEN; gy < TOTAL_ROWS; gy++) {
+      var flashing = game.clearRows && game.clearRows.indexOf(gy) !== -1;
+      for (var gx = 0; gx < COLS; gx++) {
+        var type = game.grid[gy][gx];
+        if (!type) continue;
+        var py = (gy - HIDDEN) * CELL;
+        if (flashing) {
+          var fade = Math.max(0, game.clearTimer / CLEAR_DELAY);
+          boardCtx.fillStyle = 'rgba(255,255,255,' + (0.4 + 0.6 * fade) + ')';
+          boardCtx.fillRect(gx * CELL, py, CELL, CELL);
+        } else {
+          A.drawBlock(boardCtx, gx * CELL, py, CELL, blockColor(type));
+        }
+      }
+    }
+  }
+
+  function drawTrail(dt) {
+    if (!trail) return;
+    trail.life -= dt;
+    if (trail.life <= 0) { trail = null; return; }
+
+    var alpha = (trail.life / trail.ttl) * 0.28;
+    var n = trail.cells.length;
+    boardCtx.globalAlpha = alpha;
+    for (var c = 0; c < n; c++) {
+      var top = -1, bottom = -1;
+      for (var r = 0; r < n; r++) {
+        if (!trail.cells[r][c]) continue;
+        if (top < 0) top = r;
+        bottom = r;
+      }
+      if (top < 0) continue;
+      var x = (trail.x + c) * CELL;
+      var y1 = (trail.from + top - HIDDEN) * CELL;
+      var y2 = (trail.to + bottom - HIDDEN) * CELL + CELL;
+      boardCtx.fillStyle = '#ffffff';
+      boardCtx.fillRect(x + 4, Math.max(0, y1), CELL - 8, y2 - Math.max(0, y1));
+    }
+    boardCtx.globalAlpha = 1;
+  }
+
+  function drawGhost(piece, color) {
+    var drop = game.ghostOffset();
+    var n = piece.cells.length;
+    for (var r = 0; r < n; r++) {
+      for (var c = 0; c < n; c++) {
+        if (!piece.cells[r][c]) continue;
+        var cx = piece.x + c;
+        var cy = piece.y + r + drop - HIDDEN;
+        if (cy < 0) continue;
+        boardCtx.globalAlpha = 0.25;
+        boardCtx.fillStyle = color;
+        boardCtx.fillRect(cx * CELL + 3, cy * CELL + 3, CELL - 6, CELL - 6);
+        boardCtx.globalAlpha = 0.75;
+        boardCtx.strokeStyle = color;
+        boardCtx.lineWidth = 2;
+        boardCtx.strokeRect(cx * CELL + 2, cy * CELL + 2, CELL - 4, CELL - 4);
+        boardCtx.globalAlpha = 1;
+      }
+    }
+  }
+
+  function drawPiece() {
+    var piece = game.piece;
+    var color = blockColor(piece.type);
+    drawGhost(piece, color);
+
+    var squash = visual.squash;
+    var n = piece.cells.length;
+    for (var r = 0; r < n; r++) {
+      for (var c = 0; c < n; c++) {
+        if (!piece.cells[r][c]) continue;
+        var cy = visual.y + r - HIDDEN;
+        if (cy < -1) continue;
+        var h = CELL * (1 - squash * 0.18);
+        A.drawBlock(boardCtx, (visual.x + c) * CELL, cy * CELL + (CELL - h),
+                    CELL, color);
+        void h;
+      }
+    }
+  }
+
+  function drawMessage(w) {
+    var alpha = Math.min(1, game.messageTimer / 300);
+    boardCtx.globalAlpha = alpha;
+    A.drawTextShadow(boardCtx, game.message, w / 2, 40, 2,
+                     '#ffe95c', '#c01d5a', 'center');
+    boardCtx.globalAlpha = 1;
+  }
+
+  function drawBoard(dt) {
+    var w = boardCanvas.width;
+    var h = boardCanvas.height;
+    boardCtx.setTransform(1, 0, 0, 1, 0, 0);
+    boardCtx.clearRect(0, 0, w, h);
+    boardCtx.translate(Math.round(fx.shakeX), Math.round(fx.shakeY));
+
+    drawWell(w, h);
+    drawStack();
+    drawTrail(dt);
+    if (game.piece && game.status !== 'over') drawPiece();
+    fx.draw(boardCtx);
+    if (game.messageTimer > 0 && game.message) drawMessage(w);
+    boardCtx.setTransform(1, 0, 0, 1, 0, 0);
+  }
+
+  function drawPreview(ctx, type, centerX, centerY, cell) {
+    var cells = E.PIECES[type].cells;
+    var n = cells.length;
+    var minX = n, maxX = -1, minY = n, maxY = -1;
+    var r, c;
+
+    for (r = 0; r < n; r++) {
+      for (c = 0; c < n; c++) {
+        if (!cells[r][c]) continue;
+        if (c < minX) minX = c;
+        if (c > maxX) maxX = c;
+        if (r < minY) minY = r;
+        if (r > maxY) maxY = r;
+      }
+    }
+
+    var ox = Math.round(centerX - ((maxX - minX + 1) * cell) / 2 - minX * cell);
+    var oy = Math.round(centerY - ((maxY - minY + 1) * cell) / 2 - minY * cell);
+    for (r = 0; r < n; r++) {
+      for (c = 0; c < n; c++) {
+        if (!cells[r][c]) continue;
+        A.drawBlock(ctx, ox + c * cell, oy + r * cell, cell, blockColor(type));
+      }
+    }
+  }
+
+  function drawPanels() {
+    var nc = nextCtx.canvas;
+    nextCtx.clearRect(0, 0, nc.width, nc.height);
+    A.drawText(nextCtx, 'NEXT', nc.width / 2, 4, 1, LABEL, 'center');
+    var top = 18;
+    var slot = (nc.height - top) / E.PREVIEW_COUNT;
+    for (var i = 0; i < game.queue.length && i < E.PREVIEW_COUNT; i++) {
+      drawPreview(nextCtx, game.queue[i], nc.width / 2,
+                  top + slot * i + slot / 2, PREVIEW_CELL);
+    }
+
+    var hc = holdCtx.canvas;
+    holdCtx.clearRect(0, 0, hc.width, hc.height);
+    A.drawText(holdCtx, 'HOLD', hc.width / 2, 4, 1, LABEL, 'center');
+    if (game.hold) {
+      holdCtx.globalAlpha = game.canHold ? 1 : 0.35;
+      drawPreview(holdCtx, game.hold, hc.width / 2, 18 + (hc.height - 18) / 2,
+                  PREVIEW_CELL);
+      holdCtx.globalAlpha = 1;
+    }
+  }
+
+  // -------------------------------------------------------------------- input
 
   function press(action) {
     if (game.status === 'ready' || game.status === 'over') {
       if (action === 'start' || action === 'restart') {
         game.start();
+        fx.clear();
+        trail = null;
+        prevClearRows = null;
+        prevLevel = game.level;
+        pieceRef = null;
         syncOverlay();
       }
       return;
     }
     if (action === 'pause') { game.togglePause(); syncOverlay(); return; }
     if (action === 'restart') {
-      // Losing a game in progress to a stray keypress or misclick is harsh.
       if (game.score > 0 && !window.confirm('Restart? This game will be lost.')) return;
       game.start();
+      fx.clear();
+      trail = null;
+      pieceRef = null;
       syncOverlay();
       return;
     }
@@ -987,10 +1933,20 @@ button:focus-visible {
       case 'left':      dasDir = -1; dasTimer = DAS; arrTimer = ARR; game.moveBy(-1, 0); break;
       case 'right':     dasDir = 1;  dasTimer = DAS; arrTimer = ARR; game.moveBy(1, 0); break;
       case 'soft':      game.softDrop(); break;
-      case 'hard':      game.hardDrop(); syncOverlay(); break;
       case 'rotate':    game.rotate(1); break;
       case 'rotateCCW': game.rotate(-1); break;
-      case 'hold':      game.holdPiece(); break;
+      case 'hold':      if (game.holdPiece()) pieceRef = null; break;
+      case 'hard':
+        if (game.piece) {
+          var distance = game.ghostOffset();
+          var cells = game.piece.cells;
+          var px = game.piece.x;
+          var py = game.piece.y + distance;
+          game.hardDrop();
+          onHardDrop(distance, cells, px, py);
+        }
+        syncOverlay();
+        break;
     }
   }
 
@@ -1008,12 +1964,10 @@ button:focus-visible {
   document.addEventListener('keydown', function (e) {
     var action = KEYMAP[e.code];
     if (!action) return;
-    // Leave browser shortcuts (Ctrl+R and friends) alone; Ctrl on its own is
-    // still ours, since it rotates.
     var isCtrlKey = e.code === 'ControlLeft' || e.code === 'ControlRight';
     if ((e.ctrlKey || e.metaKey || e.altKey) && !isCtrlKey) return;
     e.preventDefault();
-    if (e.repeat) return;             // repeats are handled by the DAS timers
+    if (e.repeat) return;
 
     if (action === 'left') input.left = true;
     if (action === 'right') input.right = true;
@@ -1041,16 +1995,10 @@ button:focus-visible {
     var btn = e.target.closest('button');
     if (!btn) return;
     e.preventDefault();
-    if (game.status === 'ready' || game.status === 'over') {
-      game.start();
-      syncOverlay();
-      return;
-    }
+    if (game.status === 'ready' || game.status === 'over') { press('start'); return; }
     press(btn.dataset.act);
   });
 
-  // The overlay button is the primary way in; clicking the backdrop does the
-  // same, so a stray click never feels like a dead end.
   function overlayAction() {
     if (game.status === 'paused') press('pause');
     else press('start');
@@ -1059,19 +2007,19 @@ button:focus-visible {
   overlayBtn.addEventListener('click', function (e) {
     e.stopPropagation();
     overlayAction();
-    overlayBtn.blur();          // so Space/Enter go to the game, not the button
+    overlayBtn.blur();
   });
 
   overlay.addEventListener('pointerdown', overlayAction);
 
-  pauseBtn.addEventListener('click', function () {
-    press('pause');
-    pauseBtn.blur();
-  });
+  pauseBtn.addEventListener('click', function () { press('pause'); pauseBtn.blur(); });
+  restartBtn.addEventListener('click', function () { press('restart'); restartBtn.blur(); });
 
-  restartBtn.addEventListener('click', function () {
-    press('restart');
-    restartBtn.blur();
+  mascotBtn.addEventListener('click', function () {
+    mascotOn = !mascotOn;
+    mascotBtn.setAttribute('aria-pressed', String(mascotOn));
+    mascotBtn.textContent = 'Character: ' + (mascotOn ? 'On' : 'Off');
+    mascotBtn.blur();
   });
 
   function autoRepeat(dt) {
@@ -1085,158 +2033,7 @@ button:focus-visible {
     }
   }
 
-  // ------------------------------------------------------------------ render
-
-  function drawCell(ctx, px, py, size, color, alpha) {
-    ctx.globalAlpha = alpha === undefined ? 1 : alpha;
-    ctx.fillStyle = color;
-    ctx.fillRect(px, py, size, size);
-    ctx.fillStyle = 'rgba(255,255,255,0.28)';
-    ctx.fillRect(px, py, size, size * 0.16);
-    ctx.fillStyle = 'rgba(0,0,0,0.28)';
-    ctx.fillRect(px, py + size * 0.84, size, size * 0.16);
-    ctx.strokeStyle = 'rgba(0,0,0,0.5)';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(px + 0.5, py + 0.5, size - 1, size - 1);
-    ctx.globalAlpha = 1;
-  }
-
-  function drawGrid(w, h) {
-    boardCtx.strokeStyle = 'rgba(255,255,255,0.045)';
-    boardCtx.lineWidth = 1;
-    for (var x = 1; x < COLS; x++) {
-      boardCtx.beginPath();
-      boardCtx.moveTo(x * CELL + 0.5, 0);
-      boardCtx.lineTo(x * CELL + 0.5, h);
-      boardCtx.stroke();
-    }
-    for (var y = 1; y < ROWS; y++) {
-      boardCtx.beginPath();
-      boardCtx.moveTo(0, y * CELL + 0.5);
-      boardCtx.lineTo(w, y * CELL + 0.5);
-      boardCtx.stroke();
-    }
-  }
-
-  function drawStack() {
-    for (var gy = HIDDEN; gy < TOTAL_ROWS; gy++) {
-      var flashing = game.clearRows && game.clearRows.indexOf(gy) !== -1;
-      for (var gx = 0; gx < COLS; gx++) {
-        var type = game.grid[gy][gx];
-        if (!type) continue;
-        var py = (gy - HIDDEN) * CELL;
-        if (flashing) {
-          var fade = 0.35 + 0.65 * Math.max(0, game.clearTimer / CLEAR_DELAY);
-          boardCtx.fillStyle = 'rgba(255,255,255,' + fade + ')';
-          boardCtx.fillRect(gx * CELL, py, CELL, CELL);
-        } else {
-          drawCell(boardCtx, gx * CELL, py, CELL, PIECES[type].color);
-        }
-      }
-    }
-  }
-
-  function drawPiece() {
-    var piece = game.piece;
-    var color = PIECES[piece.type].color;
-    var drop = game.ghostOffset();
-    var n = piece.cells.length;
-    var r, c, cx, cy;
-
-    for (r = 0; r < n; r++) {
-      for (c = 0; c < n; c++) {
-        if (!piece.cells[r][c]) continue;
-        cx = piece.x + c;
-        cy = piece.y + r + drop - HIDDEN;
-        if (cy < 0) continue;
-        boardCtx.globalAlpha = 0.22;
-        boardCtx.fillStyle = color;
-        boardCtx.fillRect(cx * CELL, cy * CELL, CELL, CELL);
-        boardCtx.globalAlpha = 0.6;
-        boardCtx.strokeStyle = color;
-        boardCtx.lineWidth = 2;
-        boardCtx.strokeRect(cx * CELL + 1, cy * CELL + 1, CELL - 2, CELL - 2);
-        boardCtx.globalAlpha = 1;
-      }
-    }
-
-    for (r = 0; r < n; r++) {
-      for (c = 0; c < n; c++) {
-        if (!piece.cells[r][c]) continue;
-        cy = piece.y + r - HIDDEN;
-        if (cy < 0) continue;
-        drawCell(boardCtx, (piece.x + c) * CELL, cy * CELL, CELL, color);
-      }
-    }
-  }
-
-  function drawMessage(w) {
-    boardCtx.globalAlpha = Math.min(1, game.messageTimer / 300);
-    boardCtx.fillStyle = '#ffffff';
-    boardCtx.font = 'bold 18px "Segoe UI", Roboto, sans-serif';
-    boardCtx.textAlign = 'center';
-    boardCtx.shadowColor = 'rgba(0,0,0,0.9)';
-    boardCtx.shadowBlur = 6;
-    boardCtx.fillText(game.message, w / 2, 46);
-    boardCtx.shadowBlur = 0;
-    boardCtx.globalAlpha = 1;
-  }
-
-  function drawBoard() {
-    var w = boardCanvas.width;
-    var h = boardCanvas.height;
-    boardCtx.clearRect(0, 0, w, h);
-    drawGrid(w, h);
-    drawStack();
-    if (game.piece && game.status !== 'over') drawPiece();
-    if (game.messageTimer > 0 && game.message) drawMessage(w);
-  }
-
-  function drawPreview(ctx, type, centerX, centerY) {
-    var cells = PIECES[type].cells;
-    var n = cells.length;
-    var minX = n, maxX = -1, minY = n, maxY = -1;
-    var r, c;
-
-    for (r = 0; r < n; r++) {
-      for (c = 0; c < n; c++) {
-        if (!cells[r][c]) continue;
-        if (c < minX) minX = c;
-        if (c > maxX) maxX = c;
-        if (r < minY) minY = r;
-        if (r > maxY) maxY = r;
-      }
-    }
-
-    var ox = centerX - ((maxX - minX + 1) * PREVIEW_CELL) / 2 - minX * PREVIEW_CELL;
-    var oy = centerY - ((maxY - minY + 1) * PREVIEW_CELL) / 2 - minY * PREVIEW_CELL;
-    for (r = 0; r < n; r++) {
-      for (c = 0; c < n; c++) {
-        if (!cells[r][c]) continue;
-        drawCell(ctx, ox + c * PREVIEW_CELL, oy + r * PREVIEW_CELL,
-                 PREVIEW_CELL, PIECES[type].color);
-      }
-    }
-  }
-
-  function drawPanels() {
-    var nc = nextCtx.canvas;
-    nextCtx.clearRect(0, 0, nc.width, nc.height);
-    var slot = nc.height / E.PREVIEW_COUNT;
-    for (var i = 0; i < game.queue.length && i < E.PREVIEW_COUNT; i++) {
-      drawPreview(nextCtx, game.queue[i], nc.width / 2, slot * i + slot / 2);
-    }
-
-    var hc = holdCtx.canvas;
-    holdCtx.clearRect(0, 0, hc.width, hc.height);
-    if (game.hold) {
-      holdCtx.globalAlpha = game.canHold ? 1 : 0.35;
-      drawPreview(holdCtx, game.hold, hc.width / 2, hc.height / 2);
-      holdCtx.globalAlpha = 1;
-    }
-  }
-
-  // -------------------------------------------------------------------- loop
+  // --------------------------------------------------------------------- loop
 
   function frame(now) {
     var dt = Math.min(now - lastFrame, 100);
@@ -1244,15 +2041,22 @@ button:focus-visible {
 
     autoRepeat(dt);
     game.update(dt);
+    detectEvents();
+    trackPiece(dt);
+    updateFace(dt);
+    fx.update(dt);
+
     syncOverlay();
-    drawBoard();
+    drawBoard(dt);
+    drawMascot();
     drawPanels();
-    updateStats();
+    drawStats();
     requestAnimationFrame(frame);
   }
 
   showTitle();
-  updateStats();
+  resetVisual();
+  drawStats();
   lastFrame = performance.now();
   requestAnimationFrame(frame);
 })();
