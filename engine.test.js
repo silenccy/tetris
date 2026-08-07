@@ -998,6 +998,9 @@ test('every boss sprite has adult proportions', () => {
 
   for (const name of A.CHARACTER_ORDER) {
     const ch = A.CHARACTERS[name];
+    // Only shape-op characters have measurable geometry; supplied artwork
+    // is whatever the artist drew.
+    if (ch.src) continue;
     // The head is the topmost skin-toned polygon in the body ops.
     let top = Infinity, bottom = -Infinity;
     for (const op of ch.body) {

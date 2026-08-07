@@ -1774,11 +1774,61 @@ button:focus-visible { outline: 2px solid var(--rune); outline-offset: 2px; }
   var CHARACTERS = { moss: MOSS, witch: WITCH, ember: EMBER, frost: FROST };
   var CHARACTER_ORDER = ['moss', 'witch', 'ember', 'frost'];
 
+  /* Characters come in two flavours. Shape-op characters carry `body` and
+   * `faces` arrays and are drawn with drawOps. Image-backed characters carry
+   * `src` — a face-name -> URL map — and are drawn with drawImage, so real
+   * artwork can be dropped in without touching anything downstream. */
+  var imageCache = {};
+
+  function getImage(src) {
+    if (imageCache[src]) return imageCache[src];
+    if (typeof Image === 'undefined') return null;
+    var im = new Image();
+    im.src = src;
+    imageCache[src] = im;
+    return im;
+  }
+
+  // Falls back through the expression list, so a set with fewer than five
+  // images still works rather than drawing nothing.
+  function faceSrc(ch, face) {
+    var order = [face, 'idle', 'happy', 'cheer', 'panic', 'lose'];
+    for (var i = 0; i < order.length; i++) {
+      if (ch.src[order[i]]) return ch.src[order[i]];
+    }
+    return null;
+  }
+
+  function drawImageCharacter(ctx, ch, face, x, y, scale) {
+    var src = faceSrc(ch, face);
+    if (!src) return false;
+    var im = getImage(src);
+    // Not decoded yet — report failure so the caller retries next frame.
+    if (!im || !im.complete || !im.naturalWidth) return false;
+
+    var w = ch.width * scale;
+    var h = ch.height * scale;
+    ctx.imageSmoothingEnabled = ch.smooth !== false;
+    ctx.drawImage(im, x, y, w, h);
+
+    // Optional per-boss wash, so supplied art still shifts with the theme.
+    if (ch.tint) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'source-atop';
+      ctx.globalAlpha = ch.tintStrength === undefined ? 0.3 : ch.tintStrength;
+      ctx.fillStyle = ch.tint;
+      ctx.fillRect(x, y, w, h);
+      ctx.restore();
+    }
+    return true;
+  }
+
   var scratch = null;
 
   /* Rasterises the character at 1:1 then blits it upscaled with smoothing
    * off, so the shapes become hard-edged pixels rather than smooth curves. */
   function drawCharacter(ctx, ch, face, x, y, scale) {
+    if (ch && ch.src) return drawImageCharacter(ctx, ch, face, x, y, scale);
     if (!scratch) {
       if (typeof document === 'undefined') return false;
       scratch = document.createElement('canvas');
@@ -1813,7 +1863,9 @@ button:focus-visible { outline: 2px solid var(--rune); outline-offset: 2px; }
     SKINS: SKINS,
     CHARACTER_ORDER: CHARACTER_ORDER,
     drawOps: drawOps,
-    drawCharacter: drawCharacter
+    drawCharacter: drawCharacter,
+    getImage: getImage,
+    faceSrc: faceSrc
   };
 });
 </script>
@@ -2593,7 +2645,12 @@ button:focus-visible { outline: 2px solid var(--rune); outline-offset: 2px; }
       bossState.name = theme.sprite;
       bossState.face = currentFace;
     }
-    if (!bossState.drawn) return;
+    if (!bossState.drawn) {
+      // Supplied artwork may still be decoding; clear the cache key so the
+      // next frame retries rather than leaving the boss permanently blank.
+      bossState.name = null;
+      return;
+    }
 
     bossCtx.globalAlpha = Math.min(0.95, bossAlpha + bossPulse * 0.3 + themeFlash * 0.25);
     bossCtx.drawImage(bossBuffer,

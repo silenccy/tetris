@@ -19,6 +19,26 @@ html = html.replace(
   (_, src) => `<script>\n${read(src).trimEnd()}\n</script>\n`
 );
 
+/* Inline any asset referenced from the scripts as a data URI, so dropping
+ * real artwork into assets/ does not break the single-file promise. */
+const MIME = { png: 'image/png', gif: 'image/gif', jpg: 'image/jpeg',
+               jpeg: 'image/jpeg', webp: 'image/webp' };
+
+html = html.replace(/(['"])(assets\/[^'"]+\.(png|gif|jpe?g|webp))\1/gi, (m, q, rel, ext) => {
+  const file = path.join(dir, rel);
+  if (!fs.existsSync(file)) {
+    console.error(`Build failed: ${rel} is referenced but missing.`);
+    process.exit(1);
+  }
+  const b64 = fs.readFileSync(file).toString('base64');
+  return `${q}data:${MIME[ext.toLowerCase()]};base64,${b64}${q}`;
+});
+
+if (/["']assets\//.test(html)) {
+  console.error('Build failed: an asset reference was left un-inlined.');
+  process.exit(1);
+}
+
 if (/<link rel="stylesheet"|<script src=/.test(html)) {
   console.error('Build failed: an external reference was left behind.');
   process.exit(1);

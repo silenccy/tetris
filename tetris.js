@@ -302,7 +302,12 @@
       bossState.name = theme.sprite;
       bossState.face = currentFace;
     }
-    if (!bossState.drawn) return;
+    if (!bossState.drawn) {
+      // Supplied artwork may still be decoding; clear the cache key so the
+      // next frame retries rather than leaving the boss permanently blank.
+      bossState.name = null;
+      return;
+    }
 
     bossCtx.globalAlpha = Math.min(0.95, bossAlpha + bossPulse * 0.3 + themeFlash * 0.25);
     bossCtx.drawImage(bossBuffer,
