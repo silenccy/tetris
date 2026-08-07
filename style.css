@@ -1,16 +1,15 @@
+/* Every themed colour is a custom property; theme.js rewrites these on :root
+   whenever a boss takes over, so nothing here hardcodes a boss palette. */
 :root {
-  --sky: #7fe3f0;
-  --sky-2: #ffd6ef;
-  --panel: #ffffff;
-  --panel-2: #eaf6ff;
-  --ink: #24225a;
-  --ink-soft: #6b6aa8;
-  --edge: #24225a;
-  --hi: #ffffff;
-  --lo: #a8b6d9;
-  --accent: #ff4d94;
-  --accent-2: #ffd93d;
-  --well: #191a4a;
+  --page: #0b1410;
+  --panel: #16241c;
+  --panel-edge: #3c6b4a;
+  --rune: #7fe3a8;
+  --ink: #d6f2e0;
+  --ink-soft: #7fa88f;
+  --accent: #9de86a;
+  --accent-2: #e8d75f;
+  --well: #08110d;
 }
 
 * { box-sizing: border-box; }
@@ -19,7 +18,7 @@ html, body { margin: 0; }
 
 body {
   min-height: 100%;
-  background: var(--sky);
+  background: var(--page);
   color: var(--ink);
   font-family: "Trebuchet MS", "Segoe UI", Verdana, sans-serif;
   display: flex;
@@ -32,57 +31,57 @@ body {
   user-select: none;
   -webkit-tap-highlight-color: transparent;
   overflow-x: hidden;
+  transition: background 0.8s ease, color 0.8s ease;
 }
 
-/* Drifting candy backdrop; hue is nudged per level from JS. */
-#backdrop {
+/* The forest canvas sits behind everything. */
+#forest {
   position: fixed;
-  inset: -10%;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   z-index: -1;
-  background:
-    radial-gradient(circle at 20% 15%, var(--sky-2) 0%, transparent 45%),
-    radial-gradient(circle at 82% 78%, #b9f5c0 0%, transparent 42%),
-    linear-gradient(160deg, var(--sky) 0%, #a8d8ff 55%, #d8c9ff 100%);
-  filter: saturate(1.05);
-  transition: filter 0.6s ease;
 }
+
+#stage { position: relative; flex: none; }
 
 #game {
-  display: grid;
+  display: flex;
+  align-items: flex-start;
   gap: 12px;
-  grid-template-columns: 150px auto 150px;
-  grid-template-areas:
-    "hold  board next"
-    "stats board keys"
-    "acts  board .";
-  align-content: start;
+  transform-origin: top left;
+  /* Must not stretch to the width fitStage() sets on #stage, or it would be
+     scaled twice — once by layout and again by the transform. */
+  width: max-content;
 }
 
-.area-hold  { grid-area: hold; }
-.area-stats { grid-area: stats; }
-.area-acts  { grid-area: acts; }
-.area-board { grid-area: board; }
-.area-next  { grid-area: next; }
-.area-keys  { grid-area: keys; }
+.col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 150px;
+  flex: none;
+}
 
-/* Thick double-bevelled panel chrome, hard offset shadow. */
+/* Panels read as carved bark: dark fill, a lit rune edge, deep shadow. */
 .box {
   background: var(--panel);
-  border: 3px solid var(--edge);
-  border-radius: 4px;
+  border: 2px solid var(--panel-edge);
+  border-radius: 3px;
   padding: 8px;
   align-self: start;
   box-shadow:
-    inset 2px 2px 0 var(--hi),
-    inset -2px -2px 0 var(--lo),
-    4px 4px 0 rgba(36, 34, 90, 0.32);
+    inset 0 0 12px rgba(0, 0, 0, 0.55),
+    0 0 0 1px rgba(0, 0, 0, 0.5),
+    0 4px 14px rgba(0, 0, 0, 0.5);
+  transition: background 0.8s ease, border-color 0.8s ease;
 }
 
 canvas { display: block; image-rendering: pixelated; }
 
 .panel-canvas { margin: 0 auto; }
 
-/* The DOM stats stay for screen readers; the visible readout is canvas. */
+/* The DOM readouts stay for screen readers; the visible ones are canvas. */
 .sr-only {
   position: absolute;
   width: 1px; height: 1px;
@@ -96,21 +95,19 @@ canvas { display: block; image-rendering: pixelated; }
 .board-wrap {
   position: relative;
   line-height: 0;
-  border: 3px solid var(--edge);
-  border-radius: 4px;
+  border: 2px solid var(--panel-edge);
+  border-radius: 3px;
   background: var(--well);
   box-shadow:
-    inset 2px 2px 0 rgba(0, 0, 0, 0.5),
-    4px 4px 0 rgba(36, 34, 90, 0.32);
+    inset 0 0 26px rgba(0, 0, 0, 0.75),
+    0 0 18px rgba(0, 0, 0, 0.55);
+  transition: border-color 0.8s ease, background 0.8s ease;
 }
 
-#board, #mascot {
-  border-radius: 2px;
-  max-width: 100%;
-}
+#board, #boss { border-radius: 2px; max-width: 100%; }
 
-/* Mascot art sits behind the playfield; the board canvas draws over it. */
-#mascot {
+/* Boss art sits behind the playfield; the board canvas draws over it. */
+#boss {
   position: absolute;
   inset: 0;
   margin: auto;
@@ -119,7 +116,37 @@ canvas { display: block; image-rendering: pixelated; }
 
 #board { position: relative; background: transparent; }
 
-/* Overlay ------------------------------------------------------------- */
+/* Boss arrival card ---------------------------------------------------- */
+
+#boss-card {
+  position: absolute;
+  left: 0; right: 0;
+  top: 34%;
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 3;
+  transition: opacity 0.5s ease;
+}
+
+#boss-card.show { opacity: 1; }
+
+#boss-card .tier {
+  font-size: 9px;
+  letter-spacing: 0.4em;
+  color: var(--ink-soft);
+}
+
+#boss-card .name {
+  margin-top: 4px;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: var(--rune);
+  text-shadow: 0 0 10px var(--rune), 0 2px 0 rgba(0, 0, 0, 0.8);
+}
+
+/* Overlay -------------------------------------------------------------- */
 
 .overlay {
   position: absolute;
@@ -127,11 +154,11 @@ canvas { display: block; image-rendering: pixelated; }
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(25, 26, 74, 0.9);
+  background: rgba(4, 8, 6, 0.9);
   text-align: center;
   line-height: normal;
   padding: 12px;
-  z-index: 2;
+  z-index: 4;
 }
 
 .overlay.hidden { display: none; }
@@ -140,15 +167,15 @@ canvas { display: block; image-rendering: pixelated; }
 
 .overlay h1 {
   margin: 0 0 10px;
-  font-size: 30px;
-  letter-spacing: 0.16em;
-  color: var(--accent-2);
-  text-shadow: 3px 3px 0 var(--accent), 6px 6px 0 rgba(0, 0, 0, 0.35);
+  font-size: 28px;
+  letter-spacing: 0.2em;
+  color: var(--rune);
+  text-shadow: 0 0 16px var(--rune), 0 3px 0 rgba(0, 0, 0, 0.8);
 }
 
 .overlay p {
   margin: 0;
-  color: #cfe9ff;
+  color: var(--ink-soft);
   font-size: 13px;
   line-height: 1.6;
   white-space: pre-line;
@@ -156,7 +183,7 @@ canvas { display: block; image-rendering: pixelated; }
 
 .overlay p:not(:empty) { margin-bottom: 14px; }
 
-/* Buttons ------------------------------------------------------------- */
+/* Buttons -------------------------------------------------------------- */
 
 button.primary,
 .actions button,
@@ -164,42 +191,86 @@ button.primary,
   font-family: inherit;
   font-weight: 700;
   cursor: pointer;
-  border: 3px solid var(--edge);
-  border-radius: 4px;
-  background: var(--panel-2);
+  border: 2px solid var(--panel-edge);
+  border-radius: 3px;
+  background: var(--panel);
   color: var(--ink);
-  box-shadow: inset 2px 2px 0 var(--hi), inset -2px -2px 0 var(--lo), 3px 3px 0 rgba(36, 34, 90, 0.3);
-  transition: transform 0.06s ease;
+  transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 button.primary {
   margin-top: 4px;
-  padding: 11px 28px;
-  font-size: 16px;
-  letter-spacing: 0.08em;
-  background: var(--accent-2);
+  padding: 11px 30px;
+  font-size: 15px;
+  letter-spacing: 0.14em;
+  color: var(--page);
+  background: var(--rune);
+  border-color: var(--rune);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--rune) 55%, transparent);
 }
 
-button.primary:hover { background: #ffe97a; }
+button.primary:hover { filter: brightness(1.15); }
 
 .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .actions button { padding: 8px 0; font-size: 12px; }
 
 .toggles { display: grid; gap: 6px; margin-top: 6px; }
 .toggles button { padding: 6px 0; font-size: 11px; }
-.toggles button[aria-pressed="false"] { background: #dfe4f2; color: var(--ink-soft); }
 
-button:hover { background: #f6fbff; }
-button:active { transform: translate(2px, 2px); box-shadow: inset 2px 2px 0 var(--hi), inset -2px -2px 0 var(--lo); }
+.toggles button[aria-pressed="true"] {
+  border-color: var(--rune);
+  color: var(--rune);
+  box-shadow: inset 0 0 10px color-mix(in srgb, var(--rune) 22%, transparent);
+}
 
-button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.toggles button[aria-pressed="false"] { color: var(--ink-soft); opacity: 0.65; }
 
-/* First-run control summary ------------------------------------------- */
+.actions button:hover, .toggles button:hover { border-color: var(--rune); }
+
+button:focus-visible { outline: 2px solid var(--rune); outline-offset: 2px; }
+
+/* Mode / start-level selectors ----------------------------------------- */
+
+#overlay-options { display: grid; gap: 6px; margin: 0 auto 14px; max-width: 260px; }
+#overlay-options.hidden { display: none; }
+
+.opt-row { display: flex; align-items: center; gap: 4px; justify-content: center; }
+
+.opt-row > span {
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  color: var(--ink-soft);
+  width: 40px;
+  text-align: right;
+}
+
+.opt-row button {
+  flex: 1;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 6px 2px;
+  cursor: pointer;
+  color: var(--ink-soft);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--panel-edge);
+  border-radius: 3px;
+}
+
+.opt-row button:hover { color: var(--ink); }
+
+.opt-row button.on {
+  background: color-mix(in srgb, var(--rune) 22%, transparent);
+  border-color: var(--rune);
+  color: var(--rune);
+}
+
+/* First-run control summary -------------------------------------------- */
 
 .overlay-help {
   margin: 16px auto 0;
   padding: 12px 0 0;
-  border-top: 2px solid rgba(255, 255, 255, 0.18);
+  border-top: 1px solid var(--panel-edge);
   list-style: none;
   display: grid;
   gap: 5px;
@@ -218,41 +289,33 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 }
 
 .overlay-help b {
-  color: var(--ink);
-  background: var(--accent-2);
-  border: 2px solid var(--edge);
-  border-radius: 3px;
+  color: var(--rune);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--panel-edge);
+  border-radius: 2px;
   padding: 1px 0;
   text-align: center;
   font-size: 10px;
 }
 
-.overlay-help span { color: #cfe9ff; }
+.overlay-help span { color: var(--ink-soft); }
 
-/* Keys panel ---------------------------------------------------------- */
+/* Keys panel ------------------------------------------------------------ */
 
-.keys ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: 11px;
-  color: var(--ink-soft);
-  line-height: 1.7;
-}
-
+.keys ul { margin: 0; padding: 0; list-style: none; font-size: 11px; color: var(--ink-soft); line-height: 1.7; }
 .keys b { color: var(--ink); }
 
 .keys-note {
   margin: 8px 0 0;
   padding-top: 6px;
-  border-top: 2px solid #dfe4f2;
+  border-top: 1px solid var(--panel-edge);
   font-size: 10px;
   color: var(--ink-soft);
 }
 
 .keys-note b { color: var(--ink); }
 
-/* Touch controls ------------------------------------------------------ */
+/* Touch controls -------------------------------------------------------- */
 
 #touch-controls {
   display: none;
@@ -266,16 +329,15 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   font-family: inherit;
   font-weight: 700;
   background: var(--panel);
-  border: 3px solid var(--edge);
-  border-radius: 4px;
+  border: 2px solid var(--panel-edge);
+  border-radius: 3px;
   color: var(--ink);
   padding: 13px 0;
   font-size: 17px;
   cursor: pointer;
-  box-shadow: inset 2px 2px 0 var(--hi), inset -2px -2px 0 var(--lo), 3px 3px 0 rgba(36, 34, 90, 0.3);
 }
 
-#touch-controls button:active { transform: translate(2px, 2px); }
+#touch-controls button:active { border-color: var(--rune); color: var(--rune); }
 
 @media (max-width: 760px), (pointer: coarse) {
   #touch-controls { display: grid; }
@@ -284,7 +346,13 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 @media (max-width: 760px) {
   body { padding: 8px; gap: 8px; justify-content: flex-start; }
 
+  /* display:contents dissolves the column wrappers so the panels drop
+     straight into the narrow-screen grid. */
+  .col { display: contents; }
+
   #game {
+    display: grid;
+    width: auto;
     gap: 6px;
     grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-areas:
@@ -294,17 +362,23 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
     justify-items: center;
   }
 
+  .area-hold  { grid-area: hold; }
+  .area-stats { grid-area: stats; }
+  .area-board { grid-area: board; }
+  .area-next  { grid-area: next; }
+  .area-acts  { grid-area: acts; width: 210px; }
+
   .box { padding: 6px; width: 100%; }
   .area-hold, .area-stats, .area-next { align-self: stretch; }
   .area-keys { display: none; }
-  .area-acts { width: 210px; }
 
-  #board, #mascot { width: 210px; height: 420px; }
+  #board, #boss { width: 210px; height: 420px; }
   #hold { width: 60px; height: 46px; }
   #next { width: 60px; height: 150px; }
   #stats-canvas { width: 100%; height: auto; }
 
-  .overlay h1 { font-size: 24px; }
+  .overlay h1 { font-size: 22px; }
   .overlay p { font-size: 12px; }
   .overlay-help { font-size: 11px; }
+  #boss-card .name { font-size: 13px; }
 }

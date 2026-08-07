@@ -3,21 +3,20 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
-<title>Tetris</title>
+<title>Tetris — Deepwood</title>
 <style>
+/* Every themed colour is a custom property; theme.js rewrites these on :root
+   whenever a boss takes over, so nothing here hardcodes a boss palette. */
 :root {
-  --sky: #7fe3f0;
-  --sky-2: #ffd6ef;
-  --panel: #ffffff;
-  --panel-2: #eaf6ff;
-  --ink: #24225a;
-  --ink-soft: #6b6aa8;
-  --edge: #24225a;
-  --hi: #ffffff;
-  --lo: #a8b6d9;
-  --accent: #ff4d94;
-  --accent-2: #ffd93d;
-  --well: #191a4a;
+  --page: #0b1410;
+  --panel: #16241c;
+  --panel-edge: #3c6b4a;
+  --rune: #7fe3a8;
+  --ink: #d6f2e0;
+  --ink-soft: #7fa88f;
+  --accent: #9de86a;
+  --accent-2: #e8d75f;
+  --well: #08110d;
 }
 
 * { box-sizing: border-box; }
@@ -26,7 +25,7 @@ html, body { margin: 0; }
 
 body {
   min-height: 100%;
-  background: var(--sky);
+  background: var(--page);
   color: var(--ink);
   font-family: "Trebuchet MS", "Segoe UI", Verdana, sans-serif;
   display: flex;
@@ -39,57 +38,57 @@ body {
   user-select: none;
   -webkit-tap-highlight-color: transparent;
   overflow-x: hidden;
+  transition: background 0.8s ease, color 0.8s ease;
 }
 
-/* Drifting candy backdrop; hue is nudged per level from JS. */
-#backdrop {
+/* The forest canvas sits behind everything. */
+#forest {
   position: fixed;
-  inset: -10%;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   z-index: -1;
-  background:
-    radial-gradient(circle at 20% 15%, var(--sky-2) 0%, transparent 45%),
-    radial-gradient(circle at 82% 78%, #b9f5c0 0%, transparent 42%),
-    linear-gradient(160deg, var(--sky) 0%, #a8d8ff 55%, #d8c9ff 100%);
-  filter: saturate(1.05);
-  transition: filter 0.6s ease;
 }
+
+#stage { position: relative; flex: none; }
 
 #game {
-  display: grid;
+  display: flex;
+  align-items: flex-start;
   gap: 12px;
-  grid-template-columns: 150px auto 150px;
-  grid-template-areas:
-    "hold  board next"
-    "stats board keys"
-    "acts  board .";
-  align-content: start;
+  transform-origin: top left;
+  /* Must not stretch to the width fitStage() sets on #stage, or it would be
+     scaled twice — once by layout and again by the transform. */
+  width: max-content;
 }
 
-.area-hold  { grid-area: hold; }
-.area-stats { grid-area: stats; }
-.area-acts  { grid-area: acts; }
-.area-board { grid-area: board; }
-.area-next  { grid-area: next; }
-.area-keys  { grid-area: keys; }
+.col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 150px;
+  flex: none;
+}
 
-/* Thick double-bevelled panel chrome, hard offset shadow. */
+/* Panels read as carved bark: dark fill, a lit rune edge, deep shadow. */
 .box {
   background: var(--panel);
-  border: 3px solid var(--edge);
-  border-radius: 4px;
+  border: 2px solid var(--panel-edge);
+  border-radius: 3px;
   padding: 8px;
   align-self: start;
   box-shadow:
-    inset 2px 2px 0 var(--hi),
-    inset -2px -2px 0 var(--lo),
-    4px 4px 0 rgba(36, 34, 90, 0.32);
+    inset 0 0 12px rgba(0, 0, 0, 0.55),
+    0 0 0 1px rgba(0, 0, 0, 0.5),
+    0 4px 14px rgba(0, 0, 0, 0.5);
+  transition: background 0.8s ease, border-color 0.8s ease;
 }
 
 canvas { display: block; image-rendering: pixelated; }
 
 .panel-canvas { margin: 0 auto; }
 
-/* The DOM stats stay for screen readers; the visible readout is canvas. */
+/* The DOM readouts stay for screen readers; the visible ones are canvas. */
 .sr-only {
   position: absolute;
   width: 1px; height: 1px;
@@ -103,21 +102,19 @@ canvas { display: block; image-rendering: pixelated; }
 .board-wrap {
   position: relative;
   line-height: 0;
-  border: 3px solid var(--edge);
-  border-radius: 4px;
+  border: 2px solid var(--panel-edge);
+  border-radius: 3px;
   background: var(--well);
   box-shadow:
-    inset 2px 2px 0 rgba(0, 0, 0, 0.5),
-    4px 4px 0 rgba(36, 34, 90, 0.32);
+    inset 0 0 26px rgba(0, 0, 0, 0.75),
+    0 0 18px rgba(0, 0, 0, 0.55);
+  transition: border-color 0.8s ease, background 0.8s ease;
 }
 
-#board, #mascot {
-  border-radius: 2px;
-  max-width: 100%;
-}
+#board, #boss { border-radius: 2px; max-width: 100%; }
 
-/* Mascot art sits behind the playfield; the board canvas draws over it. */
-#mascot {
+/* Boss art sits behind the playfield; the board canvas draws over it. */
+#boss {
   position: absolute;
   inset: 0;
   margin: auto;
@@ -126,7 +123,37 @@ canvas { display: block; image-rendering: pixelated; }
 
 #board { position: relative; background: transparent; }
 
-/* Overlay ------------------------------------------------------------- */
+/* Boss arrival card ---------------------------------------------------- */
+
+#boss-card {
+  position: absolute;
+  left: 0; right: 0;
+  top: 34%;
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 3;
+  transition: opacity 0.5s ease;
+}
+
+#boss-card.show { opacity: 1; }
+
+#boss-card .tier {
+  font-size: 9px;
+  letter-spacing: 0.4em;
+  color: var(--ink-soft);
+}
+
+#boss-card .name {
+  margin-top: 4px;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: var(--rune);
+  text-shadow: 0 0 10px var(--rune), 0 2px 0 rgba(0, 0, 0, 0.8);
+}
+
+/* Overlay -------------------------------------------------------------- */
 
 .overlay {
   position: absolute;
@@ -134,11 +161,11 @@ canvas { display: block; image-rendering: pixelated; }
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(25, 26, 74, 0.9);
+  background: rgba(4, 8, 6, 0.9);
   text-align: center;
   line-height: normal;
   padding: 12px;
-  z-index: 2;
+  z-index: 4;
 }
 
 .overlay.hidden { display: none; }
@@ -147,15 +174,15 @@ canvas { display: block; image-rendering: pixelated; }
 
 .overlay h1 {
   margin: 0 0 10px;
-  font-size: 30px;
-  letter-spacing: 0.16em;
-  color: var(--accent-2);
-  text-shadow: 3px 3px 0 var(--accent), 6px 6px 0 rgba(0, 0, 0, 0.35);
+  font-size: 28px;
+  letter-spacing: 0.2em;
+  color: var(--rune);
+  text-shadow: 0 0 16px var(--rune), 0 3px 0 rgba(0, 0, 0, 0.8);
 }
 
 .overlay p {
   margin: 0;
-  color: #cfe9ff;
+  color: var(--ink-soft);
   font-size: 13px;
   line-height: 1.6;
   white-space: pre-line;
@@ -163,7 +190,7 @@ canvas { display: block; image-rendering: pixelated; }
 
 .overlay p:not(:empty) { margin-bottom: 14px; }
 
-/* Buttons ------------------------------------------------------------- */
+/* Buttons -------------------------------------------------------------- */
 
 button.primary,
 .actions button,
@@ -171,42 +198,86 @@ button.primary,
   font-family: inherit;
   font-weight: 700;
   cursor: pointer;
-  border: 3px solid var(--edge);
-  border-radius: 4px;
-  background: var(--panel-2);
+  border: 2px solid var(--panel-edge);
+  border-radius: 3px;
+  background: var(--panel);
   color: var(--ink);
-  box-shadow: inset 2px 2px 0 var(--hi), inset -2px -2px 0 var(--lo), 3px 3px 0 rgba(36, 34, 90, 0.3);
-  transition: transform 0.06s ease;
+  transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 button.primary {
   margin-top: 4px;
-  padding: 11px 28px;
-  font-size: 16px;
-  letter-spacing: 0.08em;
-  background: var(--accent-2);
+  padding: 11px 30px;
+  font-size: 15px;
+  letter-spacing: 0.14em;
+  color: var(--page);
+  background: var(--rune);
+  border-color: var(--rune);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--rune) 55%, transparent);
 }
 
-button.primary:hover { background: #ffe97a; }
+button.primary:hover { filter: brightness(1.15); }
 
 .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .actions button { padding: 8px 0; font-size: 12px; }
 
 .toggles { display: grid; gap: 6px; margin-top: 6px; }
 .toggles button { padding: 6px 0; font-size: 11px; }
-.toggles button[aria-pressed="false"] { background: #dfe4f2; color: var(--ink-soft); }
 
-button:hover { background: #f6fbff; }
-button:active { transform: translate(2px, 2px); box-shadow: inset 2px 2px 0 var(--hi), inset -2px -2px 0 var(--lo); }
+.toggles button[aria-pressed="true"] {
+  border-color: var(--rune);
+  color: var(--rune);
+  box-shadow: inset 0 0 10px color-mix(in srgb, var(--rune) 22%, transparent);
+}
 
-button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.toggles button[aria-pressed="false"] { color: var(--ink-soft); opacity: 0.65; }
 
-/* First-run control summary ------------------------------------------- */
+.actions button:hover, .toggles button:hover { border-color: var(--rune); }
+
+button:focus-visible { outline: 2px solid var(--rune); outline-offset: 2px; }
+
+/* Mode / start-level selectors ----------------------------------------- */
+
+#overlay-options { display: grid; gap: 6px; margin: 0 auto 14px; max-width: 260px; }
+#overlay-options.hidden { display: none; }
+
+.opt-row { display: flex; align-items: center; gap: 4px; justify-content: center; }
+
+.opt-row > span {
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  color: var(--ink-soft);
+  width: 40px;
+  text-align: right;
+}
+
+.opt-row button {
+  flex: 1;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 6px 2px;
+  cursor: pointer;
+  color: var(--ink-soft);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--panel-edge);
+  border-radius: 3px;
+}
+
+.opt-row button:hover { color: var(--ink); }
+
+.opt-row button.on {
+  background: color-mix(in srgb, var(--rune) 22%, transparent);
+  border-color: var(--rune);
+  color: var(--rune);
+}
+
+/* First-run control summary -------------------------------------------- */
 
 .overlay-help {
   margin: 16px auto 0;
   padding: 12px 0 0;
-  border-top: 2px solid rgba(255, 255, 255, 0.18);
+  border-top: 1px solid var(--panel-edge);
   list-style: none;
   display: grid;
   gap: 5px;
@@ -225,41 +296,33 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 }
 
 .overlay-help b {
-  color: var(--ink);
-  background: var(--accent-2);
-  border: 2px solid var(--edge);
-  border-radius: 3px;
+  color: var(--rune);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--panel-edge);
+  border-radius: 2px;
   padding: 1px 0;
   text-align: center;
   font-size: 10px;
 }
 
-.overlay-help span { color: #cfe9ff; }
+.overlay-help span { color: var(--ink-soft); }
 
-/* Keys panel ---------------------------------------------------------- */
+/* Keys panel ------------------------------------------------------------ */
 
-.keys ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: 11px;
-  color: var(--ink-soft);
-  line-height: 1.7;
-}
-
+.keys ul { margin: 0; padding: 0; list-style: none; font-size: 11px; color: var(--ink-soft); line-height: 1.7; }
 .keys b { color: var(--ink); }
 
 .keys-note {
   margin: 8px 0 0;
   padding-top: 6px;
-  border-top: 2px solid #dfe4f2;
+  border-top: 1px solid var(--panel-edge);
   font-size: 10px;
   color: var(--ink-soft);
 }
 
 .keys-note b { color: var(--ink); }
 
-/* Touch controls ------------------------------------------------------ */
+/* Touch controls -------------------------------------------------------- */
 
 #touch-controls {
   display: none;
@@ -273,16 +336,15 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   font-family: inherit;
   font-weight: 700;
   background: var(--panel);
-  border: 3px solid var(--edge);
-  border-radius: 4px;
+  border: 2px solid var(--panel-edge);
+  border-radius: 3px;
   color: var(--ink);
   padding: 13px 0;
   font-size: 17px;
   cursor: pointer;
-  box-shadow: inset 2px 2px 0 var(--hi), inset -2px -2px 0 var(--lo), 3px 3px 0 rgba(36, 34, 90, 0.3);
 }
 
-#touch-controls button:active { transform: translate(2px, 2px); }
+#touch-controls button:active { border-color: var(--rune); color: var(--rune); }
 
 @media (max-width: 760px), (pointer: coarse) {
   #touch-controls { display: grid; }
@@ -291,7 +353,13 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 @media (max-width: 760px) {
   body { padding: 8px; gap: 8px; justify-content: flex-start; }
 
+  /* display:contents dissolves the column wrappers so the panels drop
+     straight into the narrow-screen grid. */
+  .col { display: contents; }
+
   #game {
+    display: grid;
+    width: auto;
     gap: 6px;
     grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-areas:
@@ -301,59 +369,93 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
     justify-items: center;
   }
 
+  .area-hold  { grid-area: hold; }
+  .area-stats { grid-area: stats; }
+  .area-board { grid-area: board; }
+  .area-next  { grid-area: next; }
+  .area-acts  { grid-area: acts; width: 210px; }
+
   .box { padding: 6px; width: 100%; }
   .area-hold, .area-stats, .area-next { align-self: stretch; }
   .area-keys { display: none; }
-  .area-acts { width: 210px; }
 
-  #board, #mascot { width: 210px; height: 420px; }
+  #board, #boss { width: 210px; height: 420px; }
   #hold { width: 60px; height: 46px; }
   #next { width: 60px; height: 150px; }
   #stats-canvas { width: 100%; height: auto; }
 
-  .overlay h1 { font-size: 24px; }
+  .overlay h1 { font-size: 22px; }
   .overlay p { font-size: 12px; }
   .overlay-help { font-size: 11px; }
+  #boss-card .name { font-size: 13px; }
 }
 </style>
 </head>
 <body>
-<div id="backdrop"></div>
+<canvas id="forest" width="960" height="720" aria-hidden="true"></canvas>
 
+<div id="stage">
 <div id="game">
-  <section class="box area-hold">
-    <canvas id="hold" class="panel-canvas" width="120" height="104"></canvas>
-    <h2 class="sr-only">Hold</h2>
-  </section>
+  <div class="col col-left">
+    <section class="box area-hold">
+      <canvas id="hold" class="panel-canvas" width="120" height="104"></canvas>
+      <h2 class="sr-only">Hold</h2>
+    </section>
 
-  <section class="box stats area-stats">
-    <canvas id="stats-canvas" class="panel-canvas" width="128" height="122"></canvas>
-    <dl class="sr-only" aria-live="polite">
-      <dt>Score</dt><dd id="score">0</dd>
-      <dt>Lines</dt><dd id="lines">0</dd>
-      <dt>Level</dt><dd id="level">1</dd>
-      <dt>Best</dt><dd id="best">0</dd>
-    </dl>
-  </section>
+    <section class="box stats area-stats">
+      <canvas id="stats-canvas" class="panel-canvas" width="128" height="156"></canvas>
+      <dl class="sr-only" aria-live="polite">
+        <dt>Score</dt><dd id="score">0</dd>
+        <dt>Lines</dt><dd id="lines">0</dd>
+        <dt>Level</dt><dd id="level">1</dd>
+        <dt>Time</dt><dd id="time">0:00</dd>
+        <dt>Best</dt><dd id="best">0</dd>
+      </dl>
+    </section>
 
-  <section class="box area-acts">
-    <div class="actions">
-      <button type="button" id="btn-pause">Pause</button>
-      <button type="button" id="btn-restart">Restart</button>
-    </div>
-    <div class="toggles">
-      <button type="button" id="btn-mascot" aria-pressed="true">Character: On</button>
-    </div>
-  </section>
+    <section class="box area-acts">
+      <div class="actions">
+        <button type="button" id="btn-pause">Pause</button>
+        <button type="button" id="btn-restart">Restart</button>
+      </div>
+      <div class="toggles">
+        <button type="button" id="btn-hazards" aria-pressed="true">Boss powers: On</button>
+        <button type="button" id="btn-sound" aria-pressed="true">Sound: On</button>
+        <button type="button" id="btn-motion" aria-pressed="true">Motion: On</button>
+        <button type="button" id="btn-boss" aria-pressed="true">Boss: On</button>
+      </div>
+    </section>
+  </div>
 
   <main class="board-wrap area-board">
-    <canvas id="mascot" width="300" height="600" aria-hidden="true"></canvas>
+    <canvas id="boss" width="300" height="600" aria-hidden="true"></canvas>
     <canvas id="board" width="300" height="600"></canvas>
+
+    <div id="boss-card" aria-live="polite">
+      <div class="tier">NOW ENTERING</div>
+      <div class="name" id="boss-name"></div>
+    </div>
+
     <div id="overlay" class="overlay">
       <div class="overlay-card">
-        <h1 id="overlay-title">TETRIS</h1>
+        <h1 id="overlay-title">DEEPWOOD</h1>
         <p id="overlay-text"></p>
-        <button type="button" id="overlay-btn" class="primary">Play</button>
+        <div id="overlay-options">
+          <div class="opt-row" role="group" aria-label="Game mode">
+            <span>MODE</span>
+            <button type="button" data-mode="marathon" class="on">Marathon</button>
+            <button type="button" data-mode="sprint">Sprint 40</button>
+            <button type="button" data-mode="ultra">Ultra 2:00</button>
+          </div>
+          <div class="opt-row" role="group" aria-label="Starting level">
+            <span>START</span>
+            <button type="button" data-level="1" class="on">1</button>
+            <button type="button" data-level="4">4</button>
+            <button type="button" data-level="7">7</button>
+            <button type="button" data-level="10">10</button>
+          </div>
+        </div>
+        <button type="button" id="overlay-btn" class="primary">Enter</button>
         <ul id="overlay-help" class="overlay-help">
           <li><b>&larr; &rarr;</b><span>Move left / right</span></li>
           <li><b>&darr;</b><span>Drop faster</span></li>
@@ -366,24 +468,27 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
     </div>
   </main>
 
-  <section class="box area-next">
-    <canvas id="next" class="panel-canvas" width="120" height="320"></canvas>
-    <h2 class="sr-only">Next pieces</h2>
-  </section>
+  <div class="col col-right">
+    <section class="box area-next">
+      <canvas id="next" class="panel-canvas" width="120" height="320"></canvas>
+      <h2 class="sr-only">Next pieces</h2>
+    </section>
 
-  <section class="box keys area-keys">
-    <ul>
-      <li><b>&larr; &rarr;</b> Move</li>
-      <li><b>&darr;</b> Soft drop</li>
-      <li><b>Space</b> Hard drop</li>
-      <li><b>&uarr; / X / W</b> Rotate CW</li>
-      <li><b>Z / Ctrl</b> Rotate CCW</li>
-      <li><b>C / Shift</b> Hold</li>
-      <li><b>P / Esc</b> Pause</li>
-      <li><b>R</b> Restart</li>
-    </ul>
-    <p class="keys-note">Arrow keys or <b>WASD</b>.</p>
-  </section>
+    <section class="box keys area-keys">
+      <ul>
+        <li><b>&larr; &rarr;</b> Move</li>
+        <li><b>&darr;</b> Soft drop</li>
+        <li><b>Space</b> Hard drop</li>
+        <li><b>&uarr; / X / W</b> Rotate CW</li>
+        <li><b>Z / Ctrl</b> Rotate CCW</li>
+        <li><b>C / Shift</b> Hold</li>
+        <li><b>P / Esc</b> Pause</li>
+        <li><b>R</b> Restart</li>
+      </ul>
+      <p class="keys-note">Arrow keys or <b>WASD</b>.</p>
+    </section>
+  </div>
+</div>
 </div>
 
 <div id="touch-controls" aria-hidden="true">
@@ -415,7 +520,14 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   var TOTAL_ROWS = ROWS + HIDDEN;
 
   var LOCK_DELAY = 500;
+  var MIN_LOCK_DELAY = 150;
   var MAX_LOCK_RESETS = 15;
+  var MIN_LOCK_RESETS = 8;
+  // Gravity is pinned to its 20ms floor from level 13, so past that point
+  // difficulty has to come from the lock delay instead — see lockDelay().
+  var LOCK_TIGHTEN_FROM = 13;
+  var LOCK_TIGHTEN_TO = 20;
+  var LINES_PER_LEVEL = 5;
   var CLEAR_DELAY = 140;
   var MESSAGE_TIME = 900;
   var PREVIEW_COUNT = 5;
@@ -464,6 +576,25 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
     O: {}
   };
 
+  /* Marathon runs until you top out. Sprint wants a line target as fast as
+   * possible, Ultra the best score inside a time limit — both finish a run
+   * rather than losing it. */
+  var MODES = {
+    marathon: { lineTarget: 0, timeLimit: 0 },
+    sprint: { lineTarget: 40, timeLimit: 0 },
+    ultra: { lineTarget: 0, timeLimit: 120000 }
+  };
+
+  /* Hazards are described generically so the engine never learns what a boss
+   * is; the theme layer decides what to hand over. */
+  function noHazards() {
+    return {
+      garbageEvery: 0, garbageWarn: 2500,
+      surgeEvery: 0, surgeFor: 0, surgeFactor: 1,
+      fogRows: 0
+    };
+  }
+
   var LINE_SCORES = [0, 100, 300, 500, 800];
   var TSPIN_SCORES = [400, 800, 1200, 1600];
   var MINI_SCORES = [100, 200, 400, 1600];
@@ -492,9 +623,37 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
     this.rng = options.rng || Math.random;
     this.sequence = options.sequence || null;
     this.clearDelay = options.clearDelay === undefined ? CLEAR_DELAY : options.clearDelay;
+    this.startLevel = Math.max(1, options.startLevel || 1);
+    this.mode = MODES[options.mode] ? options.mode : 'marathon';
+    this.hazardsOn = options.hazardsOn !== false;
+    this.hazards = options.hazards || noHazards();
     this.seqIndex = 0;
     this.reset();
   }
+
+  Game.prototype.setStartLevel = function (level) {
+    this.startLevel = Math.max(1, level || 1);
+  };
+
+  Game.prototype.setMode = function (mode) {
+    this.mode = MODES[mode] ? mode : 'marathon';
+  };
+
+  // Swapping hazards mid-run (a new boss arriving) must not carry the old
+  // boss's countdown across, or a hazard can land the instant one appears.
+  Game.prototype.setHazards = function (hazards) {
+    this.hazards = hazards || noHazards();
+    this.garbageTimer = 0;
+    this.surgeTimer = 0;
+  };
+
+  Game.prototype.setHazardsEnabled = function (on) {
+    this.hazardsOn = !!on;
+    if (!on) {
+      this.garbageTimer = 0;
+      this.surgeUntil = 0;
+    }
+  };
 
   Game.prototype.reset = function () {
     this.grid = [];
@@ -509,9 +668,16 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 
     this.score = 0;
     this.lines = 0;
-    this.level = 1;
+    this.level = this.startLevel;
     this.combo = -1;
     this.backToBack = false;
+    this.elapsed = 0;
+    this.finished = false;      // ran the clock out or hit the line target
+
+    this.garbageTimer = 0;
+    this.surgeTimer = 0;
+    this.surgeUntil = 0;
+    this.garbageRaised = 0;
 
     this.status = 'ready';
     this.gravityTimer = 0;
@@ -635,7 +801,7 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   // A move that keeps the piece grounded refreshes the lock delay, but only a
   // bounded number of times so a piece cannot be stalled indefinitely.
   Game.prototype.touchLockTimer = function () {
-    if (this.grounded && this.lockResets < MAX_LOCK_RESETS) {
+    if (this.grounded && this.lockResets < this.maxLockResets()) {
       this.lockTimer = 0;
       this.lockResets++;
     }
@@ -777,7 +943,9 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
         label += ' +' + this.combo + ' COMBO';
       }
       this.lines += cleared;
-      var newLevel = Math.floor(this.lines / 10) + 1;
+      // Offset from the starting level: a bare recompute would drop a run
+      // that began at level 5 back to level 1 on its first clear.
+      var newLevel = this.startLevel + Math.floor(this.lines / LINES_PER_LEVEL);
       if (newLevel > this.level) this.level = newLevel;
       if (this.isPerfectClear()) {
         points += 1000;
@@ -819,7 +987,128 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 
   Game.prototype.gravityInterval = function () {
     var seconds = Math.pow(0.8 - (this.level - 1) * 0.007, this.level - 1);
-    return Math.max(seconds * 1000, 20);
+    var interval = Math.max(seconds * 1000, 20);
+    if (this.surging()) interval /= (this.hazards.surgeFactor || 1);
+    return Math.max(interval, 8);
+  };
+
+  // How far past the point where gravity stops getting faster, 0 to 1.
+  Game.prototype.lockPressure = function () {
+    if (this.level <= LOCK_TIGHTEN_FROM) return 0;
+    var span = LOCK_TIGHTEN_TO - LOCK_TIGHTEN_FROM;
+    return Math.min(1, (this.level - LOCK_TIGHTEN_FROM) / span);
+  };
+
+  /* Once gravity is pinned at its floor every further level would play
+   * identically, so the lock delay tightens instead: less time to slide a
+   * piece, and fewer chances to reset it. */
+  Game.prototype.lockDelay = function () {
+    return LOCK_DELAY - (LOCK_DELAY - MIN_LOCK_DELAY) * this.lockPressure();
+  };
+
+  Game.prototype.maxLockResets = function () {
+    return Math.round(
+      MAX_LOCK_RESETS - (MAX_LOCK_RESETS - MIN_LOCK_RESETS) * this.lockPressure());
+  };
+
+  // ------------------------------------------------------------- hazards
+
+  Game.prototype.surging = function () {
+    return this.hazardsOn && this.surgeUntil > 0;
+  };
+
+  Game.prototype.fogRows = function () {
+    return this.hazardsOn ? (this.hazards.fogRows || 0) : 0;
+  };
+
+  /* ms until the next garbage row, or 0 when none is coming. The renderer
+   * uses this to telegraph — an untelegraphed row would feel like cheating. */
+  Game.prototype.garbageWarning = function () {
+    var every = this.hazards.garbageEvery;
+    if (!this.hazardsOn || !every) return 0;
+    var due = every - this.garbageTimer;
+    return due <= (this.hazards.garbageWarn || 0) ? Math.max(0, due) : 0;
+  };
+
+  /* Pushes the stack up a row and slides a near-solid row in underneath.
+   * Anything forced above the ceiling tops the game out, the same as a piece
+   * locking entirely in the buffer. */
+  Game.prototype.raiseGarbage = function () {
+    for (var x = 0; x < COLS; x++) {
+      if (this.grid[0][x]) { this.status = 'over'; this.piece = null; return false; }
+    }
+
+    this.grid.shift();
+    var row = emptyRow();
+    var hole = Math.floor(this.rng() * COLS);
+    for (var i = 0; i < COLS; i++) if (i !== hole) row[i] = 'G';
+    this.grid.push(row);
+    this.garbageRaised++;
+
+    // The active piece rides up with the stack; if there is no room for it
+    // where it now sits, the run is over.
+    if (this.piece) {
+      this.piece.y--;
+      if (this.collides(this.piece, 0, 0, this.piece.cells)) {
+        this.status = 'over';
+        this.piece = null;
+        return false;
+      }
+    }
+    return true;
+  };
+
+  Game.prototype.updateHazards = function (dt) {
+    if (!this.hazardsOn) return;
+    var h = this.hazards;
+
+    if (this.surgeUntil > 0) {
+      this.surgeUntil -= dt;
+      if (this.surgeUntil <= 0) this.surgeUntil = 0;
+    }
+
+    if (h.garbageEvery) {
+      this.garbageTimer += dt;
+      if (this.garbageTimer >= h.garbageEvery) {
+        this.garbageTimer = 0;
+        if (!this.clearRows) this.raiseGarbage();
+      }
+    }
+
+    if (h.surgeEvery) {
+      this.surgeTimer += dt;
+      if (this.surgeTimer >= h.surgeEvery) {
+        this.surgeTimer = 0;
+        this.surgeUntil = h.surgeFor || 0;
+      }
+    }
+  };
+
+  // --------------------------------------------------------------- modes
+
+  // Sprint and Ultra end a run on their own terms rather than on a top-out.
+  Game.prototype.checkGoal = function () {
+    var rules = MODES[this.mode];
+    if (!rules) return false;
+    if (rules.lineTarget && this.lines >= rules.lineTarget) this.finished = true;
+    else if (rules.timeLimit && this.elapsed >= rules.timeLimit) this.finished = true;
+    if (this.finished) {
+      this.status = 'over';
+      this.piece = null;
+    }
+    return this.finished;
+  };
+
+  Game.prototype.timeRemaining = function () {
+    var rules = MODES[this.mode];
+    if (!rules || !rules.timeLimit) return 0;
+    return Math.max(0, rules.timeLimit - this.elapsed);
+  };
+
+  Game.prototype.linesRemaining = function () {
+    var rules = MODES[this.mode];
+    if (!rules || !rules.lineTarget) return 0;
+    return Math.max(0, rules.lineTarget - this.lines);
   };
 
   // -------------------------------------------------------------------- tick
@@ -827,6 +1116,11 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   Game.prototype.update = function (dt) {
     if (this.messageTimer > 0) this.messageTimer -= dt;
     if (this.status !== 'playing') return;
+
+    this.elapsed += dt;
+    if (this.checkGoal()) return;
+    this.updateHazards(dt);
+    if (this.status !== 'playing') return;   // a garbage row may have topped out
 
     if (this.clearRows) {
       this.clearTimer -= dt;
@@ -851,7 +1145,7 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
     if (this.collides(this.piece, 0, 1, this.piece.cells)) {
       if (!this.grounded) { this.grounded = true; this.lockTimer = 0; }
       this.lockTimer += dt;
-      if (this.lockTimer >= LOCK_DELAY) this.lock();
+      if (this.lockTimer >= this.lockDelay()) this.lock();
     } else if (this.grounded) {
       this.grounded = false;
       this.lockTimer = 0;
@@ -869,8 +1163,170 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
     HIDDEN: HIDDEN,
     TOTAL_ROWS: TOTAL_ROWS,
     LOCK_DELAY: LOCK_DELAY,
+    MIN_LOCK_DELAY: MIN_LOCK_DELAY,
     MAX_LOCK_RESETS: MAX_LOCK_RESETS,
+    MIN_LOCK_RESETS: MIN_LOCK_RESETS,
+    LOCK_TIGHTEN_FROM: LOCK_TIGHTEN_FROM,
+    LOCK_TIGHTEN_TO: LOCK_TIGHTEN_TO,
+    LINES_PER_LEVEL: LINES_PER_LEVEL,
+    MODES: MODES,
+    noHazards: noHazards,
     PREVIEW_COUNT: PREVIEW_COUNT
+  };
+});
+</script>
+<script>
+/* Boss definitions — the single source of truth for colour and hazards.
+ *
+ * Each boss owns a level band, a palette for the blocks, the chrome and the
+ * forest, and a hazard config handed to the rules engine. Nothing else in the
+ * codebase should hardcode a colour that varies by boss.
+ *
+ * Loads as a browser global (TetrisTheme) or a CommonJS module. */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.TetrisTheme = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  var LEVELS_PER_BOSS = 3;
+
+  /* Hazards are described generically so `engine.js` never learns what a boss
+   * is: cadences in ms, a gravity divisor, and a fog depth in rows.
+   *   garbageEvery - ms between rising garbage rows (0 = never)
+   *   garbageWarn  - ms of telegraph before one lands
+   *   surgeEvery   - ms between speed surges (0 = never)
+   *   surgeFor     - ms a surge lasts
+   *   surgeFactor  - gravity divisor while surging
+   *   fogRows      - rows of creeping fog over the stack (0 = none) */
+  function hazards(over) {
+    var base = {
+      garbageEvery: 0, garbageWarn: 2500,
+      surgeEvery: 0, surgeFor: 0, surgeFactor: 1,
+      fogRows: 0
+    };
+    for (var k in over) if (over.hasOwnProperty(k)) base[k] = over[k];
+    return base;
+  }
+
+  var BOSSES = [
+    {
+      id: 'moss',
+      name: 'THE MOSS WARDEN',
+      sprite: 'moss',
+      // The opening stays calm on purpose — no hazard at all.
+      hazards: hazards({}),
+      blocks: {
+        I: '#5fe3c0', J: '#5a7fe0', L: '#e0a33f',
+        O: '#e8d75f', S: '#6fd45f', T: '#b16fe0', Z: '#e05f7a'
+      },
+      ui: {
+        page: '#0b1410', panel: '#16241c', panelEdge: '#3c6b4a',
+        rune: '#7fe3a8', ink: '#d6f2e0', inkSoft: '#7fa88f',
+        accent: '#9de86a', accent2: '#e8d75f', well: '#08110d'
+      },
+      forest: {
+        sky: ['#24492f', '#16301f', '#0a170f'],
+        fog: 'rgba(120, 200, 150, 0.13)',
+        trees: ['#153322', '#0c2014', '#04100a'],
+        motes: '#9de86a', moteStyle: 'drift', density: 1
+      }
+    },
+    {
+      id: 'witch',
+      name: 'THE HOLLOW WITCH',
+      sprite: 'witch',
+      hazards: hazards({ garbageEvery: 26000 }),
+      blocks: {
+        I: '#7fd8ff', J: '#7a6cff', L: '#ff9a5f',
+        O: '#ffd36a', S: '#7ae0a0', T: '#e070ff', Z: '#ff5f95'
+      },
+      ui: {
+        page: '#120b1a', panel: '#221630', panelEdge: '#6b3c8c',
+        rune: '#d98fff', ink: '#ece0f7', inkSoft: '#a48fbb',
+        accent: '#e070ff', accent2: '#ffd36a', well: '#0e0716'
+      },
+      forest: {
+        sky: ['#381c52', '#241134', '#10071b'],
+        fog: 'rgba(190, 130, 240, 0.15)',
+        trees: ['#22103a', '#160a24', '#08030f'],
+        motes: '#d98fff', moteStyle: 'drift', density: 1.1
+      }
+    },
+    {
+      id: 'ember',
+      name: 'THE EMBER SEER',
+      sprite: 'ember',
+      hazards: hazards({ surgeEvery: 18000, surgeFor: 5000, surgeFactor: 3 }),
+      blocks: {
+        I: '#ffb36a', J: '#ff7a5f', L: '#ffa03f',
+        O: '#ffd95f', S: '#c8e05f', T: '#ff6fb0', Z: '#ff4f4f'
+      },
+      ui: {
+        page: '#1a0c08', panel: '#2c1610', panelEdge: '#8c4a2c',
+        rune: '#ffa15f', ink: '#f7e2d6', inkSoft: '#bb8f7f',
+        accent: '#ff7a3f', accent2: '#ffd95f', well: '#150806'
+      },
+      forest: {
+        sky: ['#52210f', '#331409', '#180904'],
+        fog: 'rgba(255, 150, 80, 0.16)',
+        trees: ['#331408', '#1f0c05', '#0d0402'],
+        motes: '#ff9a4f', moteStyle: 'rise', density: 1.4
+      }
+    },
+    {
+      id: 'frost',
+      name: 'THE FROSTBOUND',
+      sprite: 'frost',
+      hazards: hazards({ fogRows: 5, garbageEvery: 34000 }),
+      blocks: {
+        I: '#9fe8ff', J: '#7fa8ff', L: '#d0c0ff',
+        O: '#e8f4ff', S: '#7fe0d8', T: '#c08fff', Z: '#ff8fb8'
+      },
+      ui: {
+        page: '#080f18', panel: '#132030', panelEdge: '#3f6b8c',
+        rune: '#9fe8ff', ink: '#e0f0ff', inkSoft: '#8fa8bb',
+        accent: '#7fd8ff', accent2: '#e8f4ff', well: '#050a12'
+      },
+      forest: {
+        sky: ['#24475f', '#142a3d', '#08131d'],
+        fog: 'rgba(160, 220, 255, 0.18)',
+        trees: ['#12293a', '#0a1a26', '#040b12'],
+        motes: '#cfeeff', moteStyle: 'fall', density: 1.6
+      }
+    }
+  ];
+
+  // Bosses rotate every few levels and loop once the cast runs out.
+  function bossIndexForLevel(level) {
+    var band = Math.floor((Math.max(1, level) - 1) / LEVELS_PER_BOSS);
+    return band % BOSSES.length;
+  }
+
+  function bossForLevel(level) {
+    return BOSSES[bossIndexForLevel(level)];
+  }
+
+  function bossById(id) {
+    for (var i = 0; i < BOSSES.length; i++) {
+      if (BOSSES[i].id === id) return BOSSES[i];
+    }
+    return null;
+  }
+
+  // The level at which a given boss first appears — used for arrival cards.
+  function levelBossChanges(level) {
+    return level > 1 && (level - 1) % LEVELS_PER_BOSS === 0;
+  }
+
+  return {
+    BOSSES: BOSSES,
+    LEVELS_PER_BOSS: LEVELS_PER_BOSS,
+    bossForLevel: bossForLevel,
+    bossIndexForLevel: bossIndexForLevel,
+    bossById: bossById,
+    levelBossChanges: levelBossChanges,
+    hazards: hazards
   };
 });
 </script>
@@ -884,17 +1340,17 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  // Brighter than the engine's defaults — a candy arcade palette. These are
-  // presentation values, so they live here rather than in the rules engine.
+  /* Live block palette. Presentation only, so it lives here rather than in
+   * the rules engine — and it is replaced wholesale whenever a boss takes
+   * over, via setBlockColors(). */
   var BLOCK_COLORS = {
-    I: '#2ce8f5',
-    J: '#3b5bff',
-    L: '#ff9a1f',
-    O: '#ffd93d',
-    S: '#3ddc84',
-    T: '#d94dff',
-    Z: '#ff4757'
+    I: '#5fe3c0', J: '#5a7fe0', L: '#e0a33f',
+    O: '#e8d75f', S: '#6fd45f', T: '#b16fe0', Z: '#e05f7a'
   };
+
+  function setBlockColors(colors) {
+    for (var k in colors) if (colors.hasOwnProperty(k)) BLOCK_COLORS[k] = colors[k];
+  }
 
   function channels(hex) {
     var n = parseInt(hex.slice(1), 16);
@@ -912,37 +1368,58 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
     return 'rgb(' + c[0] + ',' + c[1] + ',' + c[2] + ')';
   }
 
-  /* The classic Super Famicom puzzle block: a saturated core, a bright bevel
-   * along the top and left, a dark bevel along the bottom and right, and a
-   * hard black outline holding it all together. */
+  /* A cut gem rather than a flat tile: dark facets at the edges, a lit core,
+   * and a bright rim so pieces glow against the forest behind them. */
   function drawBlock(ctx, px, py, size, color, alpha) {
-    var bevel = Math.max(2, Math.round(size * 0.16));
+    var bevel = Math.max(2, Math.round(size * 0.18));
     ctx.globalAlpha = alpha === undefined ? 1 : alpha;
 
-    ctx.fillStyle = shade(color, -0.55);
+    ctx.fillStyle = shade(color, -0.7);
     ctx.fillRect(px, py, size, size);
 
-    ctx.fillStyle = color;
+    ctx.fillStyle = shade(color, -0.3);
     ctx.fillRect(px + 1, py + 1, size - 2, size - 2);
 
-    ctx.fillStyle = shade(color, 0.55);
-    ctx.fillRect(px + 1, py + 1, size - 2, bevel);
-    ctx.fillRect(px + 1, py + 1, bevel, size - 2);
+    // Facets: lit from the top-left, shadowed bottom-right.
+    ctx.fillStyle = shade(color, 0.45);
+    ctx.beginPath();
+    ctx.moveTo(px + 1, py + 1);
+    ctx.lineTo(px + size - 1, py + 1);
+    ctx.lineTo(px + size - 1 - bevel, py + 1 + bevel);
+    ctx.lineTo(px + 1 + bevel, py + 1 + bevel);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(px + 1, py + 1);
+    ctx.lineTo(px + 1 + bevel, py + 1 + bevel);
+    ctx.lineTo(px + 1 + bevel, py + size - 1 - bevel);
+    ctx.lineTo(px + 1, py + size - 1);
+    ctx.closePath();
+    ctx.fill();
 
-    ctx.fillStyle = shade(color, -0.35);
-    ctx.fillRect(px + 1, py + size - 1 - bevel, size - 2, bevel);
-    ctx.fillRect(px + size - 1 - bevel, py + 1, bevel, size - 2);
+    ctx.fillStyle = shade(color, -0.5);
+    ctx.beginPath();
+    ctx.moveTo(px + size - 1, py + size - 1);
+    ctx.lineTo(px + 1, py + size - 1);
+    ctx.lineTo(px + 1 + bevel, py + size - 1 - bevel);
+    ctx.lineTo(px + size - 1 - bevel, py + size - 1 - bevel);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(px + size - 1, py + size - 1);
+    ctx.lineTo(px + size - 1 - bevel, py + size - 1 - bevel);
+    ctx.lineTo(px + size - 1 - bevel, py + 1 + bevel);
+    ctx.lineTo(px + size - 1, py + 1);
+    ctx.closePath();
+    ctx.fill();
 
-    // Inner core, kept clear of both bevels so the block still reads flat.
+    // Lit core plus a glint, which is what sells it as a gem.
     ctx.fillStyle = color;
     ctx.fillRect(px + 1 + bevel, py + 1 + bevel,
                  size - 2 - bevel * 2, size - 2 - bevel * 2);
-
-    // A single highlight pip in the top-left, the way the era's tiles did it.
-    ctx.fillStyle = shade(color, 0.85);
-    ctx.fillRect(px + 1 + bevel, py + 1 + bevel,
-                 Math.max(1, Math.round(size * 0.1)),
-                 Math.max(1, Math.round(size * 0.1)));
+    ctx.fillStyle = shade(color, 0.9);
+    var pip = Math.max(1, Math.round(size * 0.13));
+    ctx.fillRect(px + 1 + bevel + 1, py + 1 + bevel + 1, pip, pip);
 
     ctx.globalAlpha = 1;
   }
@@ -1067,58 +1544,63 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
     }
   }
 
-  var SKIN = '#ffe0c8', SKIN_S = '#f0cbb0';
+  var SKIN = '#e8d3bd', SKIN_S = '#cdb59e';
 
-  // Character A — cheerful, twin-tailed, pink.
-  var MIKA = {
+  // Boss 1 — the Moss Warden. Antlers, leaf mantle, calm.
+  var MOSS = {
     width: 48,
     height: 96,
     body: [
-      { e: [24, 27, 16, 19], c: '#e26aa5' },
-      // Twin tails sweep out and down; earlier versions sat too low and
-      // read as drooping ears.
-      { p: [[14, 20], [4, 25], [1, 41], [8, 46], [11, 33], [16, 26]], c: '#e26aa5' },
-      { p: [[34, 20], [44, 25], [47, 41], [40, 46], [37, 33], [32, 26]], c: '#e26aa5' },
-      { p: [[13, 23], [7, 27], [5, 39], [9, 42], [12, 32]], c: '#ff9ec4' },
-      { p: [[35, 23], [41, 27], [43, 39], [39, 42], [36, 32]], c: '#ff9ec4' },
+      // Antlers, branching up and out from behind the head.
+      { p: [[16, 18], [10, 6], [7, 7], [13, 20]], c: '#6b5334' },
+      { p: [[11, 11], [5, 8], [4, 11], [11, 14]], c: '#6b5334' },
+      { p: [[32, 18], [38, 6], [41, 7], [35, 20]], c: '#6b5334' },
+      { p: [[37, 11], [43, 8], [44, 11], [37, 14]], c: '#6b5334' },
+      // Hair as a mossy fall.
+      { e: [24, 27, 16, 19], c: '#2f5f3a' },
+      { p: [[13, 23], [6, 30], [5, 48], [12, 52], [15, 34]], c: '#2f5f3a' },
+      { p: [[35, 23], [42, 30], [43, 48], [36, 52], [33, 34]], c: '#2f5f3a' },
+      { p: [[13, 25], [8, 31], [8, 45], [12, 47], [14, 34]], c: '#3f7a48' },
+      { p: [[35, 25], [40, 31], [40, 45], [36, 47], [34, 34]], c: '#3f7a48' },
       { e: [24, 30, 12.5, 13.5], c: SKIN },
-      // Side locks stop short of the eyes, which sit at x=18 and x=30.
-      { e: [11, 30, 3.5, 9], c: '#e26aa5' },
-      { e: [37, 30, 3.5, 9], c: '#e26aa5' },
-      { e: [24, 19, 13, 8], c: '#ff9ec4' },
-      { e: [19, 16, 5, 3], c: '#ffd0e4' },
-      { p: [[23, 9], [27, 6], [28, 11], [25, 12]], c: '#ff9ec4' },
+      { e: [11, 30, 3.5, 9], c: '#2f5f3a' },
+      { e: [37, 30, 3.5, 9], c: '#2f5f3a' },
+      { e: [24, 19, 13, 8], c: '#3f7a48' },
+      { e: [19, 16, 5, 3], c: '#57975c' },
+      // Leaf crown.
+      { p: [[24, 8], [20, 13], [24, 14], [28, 13]], c: '#7fbf5a' },
       { r: [21, 42, 6, 5], c: SKIN_S },
-      { p: [[15, 46], [33, 46], [38, 73], [10, 73]], c: '#ff4d94' },
-      { r: [18, 44, 12, 4], c: '#ffffff' },
-      { e: [12, 54, 5, 10], c: '#ff4d94' },
-      { e: [36, 54, 5, 10], c: '#ff4d94' },
+      // Leaf mantle over a bark robe.
+      { p: [[15, 46], [33, 46], [38, 73], [10, 73]], c: '#3a5a34' },
+      { p: [[13, 45], [24, 44], [35, 45], [30, 58], [24, 62], [18, 58]], c: '#5f9a49' },
+      { e: [12, 54, 5, 10], c: '#3a5a34' },
+      { e: [36, 54, 5, 10], c: '#3a5a34' },
       { e: [11, 64, 4, 4], c: SKIN },
       { e: [37, 64, 4, 4], c: SKIN },
-      { p: [[10, 70], [38, 70], [43, 84], [5, 84]], c: '#ffd93d' },
-      { r: [5, 81, 38, 3], c: '#ffffff' },
-      { r: [17, 84, 6, 9], c: SKIN },
-      { r: [25, 84, 6, 9], c: SKIN },
-      { r: [15, 92, 9, 4], c: '#5a3fd0' },
-      { r: [24, 92, 9, 4], c: '#5a3fd0' }
+      { p: [[10, 70], [38, 70], [43, 84], [5, 84]], c: '#4a3a24' },
+      { r: [5, 81, 38, 3], c: '#7fbf5a' },
+      { r: [17, 84, 6, 9], c: SKIN_S },
+      { r: [25, 84, 6, 9], c: SKIN_S },
+      { r: [15, 92, 9, 4], c: '#2a2416' },
+      { r: [24, 92, 9, 4], c: '#2a2416' }
     ],
     faces: {
       idle: [
         { e: [18, 30, 3.2, 4], c: '#ffffff' },
         { e: [30, 30, 3.2, 4], c: '#ffffff' },
-        { e: [18, 31, 2.2, 2.8], c: '#7a3fd0' },
-        { e: [30, 31, 2.2, 2.8], c: '#7a3fd0' },
+        { e: [18, 31, 2.2, 2.8], c: '#5fbf5a' },
+        { e: [30, 31, 2.2, 2.8], c: '#5fbf5a' },
         { r: [16, 28, 2, 2], c: '#ffffff' },
         { r: [28, 28, 2, 2], c: '#ffffff' },
-        { e: [13, 35, 3, 2], c: '#ff8fb0' },
-        { e: [35, 35, 3, 2], c: '#ff8fb0' },
+        { e: [13, 35, 3, 2], c: '#c08a6a' },
+        { e: [35, 35, 3, 2], c: '#c08a6a' },
         { e: [24, 37, 2, 1.4], c: '#a02b56' }
       ],
       happy: [
         { e: [18, 30, 3.2, 3.6], c: '#ffffff' },
         { e: [30, 30, 3.2, 3.6], c: '#ffffff' },
-        { e: [18, 31, 2.4, 2.6], c: '#7a3fd0' },
-        { e: [30, 31, 2.4, 2.6], c: '#7a3fd0' },
+        { e: [18, 31, 2.4, 2.6], c: '#5fbf5a' },
+        { e: [30, 31, 2.4, 2.6], c: '#5fbf5a' },
         { r: [16, 28, 2, 2], c: '#ffffff' },
         { r: [28, 28, 2, 2], c: '#ffffff' },
         { e: [13, 35, 3.4, 2.2], c: '#ff7aa2' },
@@ -1156,34 +1638,37 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
     }
   };
 
-  // Character B — the rival who takes over from level 5. Cool, long-haired,
-  // deliberately a different silhouette so the swap reads at a glance.
-  var REI = {
+  // Boss 2 — the Hollow Witch. Horned hood, long violet fall.
+  var WITCH = {
     width: 48,
     height: 96,
     body: [
-      { e: [24, 28, 18, 21], c: '#4a3fa8' },
-      // Tapered fall rather than a full-width slab, so the figure reads.
-      { p: [[7, 30], [41, 30], [38, 72], [32, 77], [16, 77], [10, 72]], c: '#4a3fa8' },
-      { p: [[9, 33], [14, 33], [13, 70], [10, 68]], c: '#7a6ce0' },
-      { p: [[34, 33], [39, 33], [38, 68], [35, 70]], c: '#7a6ce0' },
+      // Curled horns rising from the hood.
+      { p: [[14, 14], [8, 4], [4, 6], [7, 12], [11, 17]], c: '#6b4a8c' },
+      { p: [[34, 14], [40, 4], [44, 6], [41, 12], [37, 17]], c: '#6b4a8c' },
+      { e: [24, 28, 18, 21], c: '#3a2a5e' },
+      { p: [[7, 30], [41, 30], [38, 72], [32, 77], [16, 77], [10, 72]], c: '#3a2a5e' },
+      { p: [[9, 33], [14, 33], [13, 70], [10, 68]], c: '#7a5cc0' },
+      { p: [[34, 33], [39, 33], [38, 68], [35, 70]], c: '#7a5cc0' },
       { e: [24, 29, 12.5, 14], c: SKIN },
-      { e: [24, 16, 13.5, 9], c: '#4a3fa8' },
-      { r: [11, 13, 26, 8], c: '#4a3fa8' },
-      { p: [[11, 20], [37, 20], [35, 25], [13, 25]], c: '#4a3fa8' },
-      { r: [17, 11, 5, 4], c: '#9d8cff' },
+      { e: [24, 16, 13.5, 9], c: '#3a2a5e' },
+      { r: [11, 13, 26, 8], c: '#3a2a5e' },
+      { p: [[11, 20], [37, 20], [35, 25], [13, 25]], c: '#3a2a5e' },
+      { r: [17, 11, 5, 4], c: '#a97fd8' },
       { r: [21, 42, 6, 5], c: SKIN_S },
-      { p: [[14, 46], [34, 46], [39, 79], [9, 79]], c: '#2b3fa0' },
-      { p: [[19, 45], [29, 45], [24, 62]], c: '#7fe3f0' },
-      { e: [11, 56, 5, 12], c: '#2b3fa0' },
-      { e: [37, 56, 5, 12], c: '#2b3fa0' },
+      { p: [[14, 46], [34, 46], [39, 79], [9, 79]], c: '#2a1c44' },
+      { p: [[19, 45], [29, 45], [24, 62]], c: '#c98fff' },
+      { e: [11, 56, 5, 12], c: '#2a1c44' },
+      { e: [37, 56, 5, 12], c: '#2a1c44' },
       { e: [10, 67, 4, 4], c: SKIN },
       { e: [38, 67, 4, 4], c: SKIN },
-      { r: [12, 67, 24, 4], c: '#ffd93d' },
-      { r: [17, 79, 6, 12], c: '#3a3060' },
-      { r: [25, 79, 6, 12], c: '#3a3060' },
-      { r: [15, 90, 9, 6], c: '#1a1636' },
-      { r: [24, 90, 9, 6], c: '#1a1636' }
+      // A rune amulet at the belt.
+      { r: [12, 67, 24, 4], c: '#6b4a8c' },
+      { e: [24, 69, 3.5, 3.5], c: '#e0b0ff' },
+      { r: [17, 79, 6, 12], c: '#241a3a' },
+      { r: [25, 79, 6, 12], c: '#241a3a' },
+      { r: [15, 90, 9, 6], c: '#140e22' },
+      { r: [24, 90, 9, 6], c: '#140e22' }
     ],
     faces: {
       idle: [
@@ -1236,8 +1721,157 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
     }
   };
 
-  var CHARACTERS = { mika: MIKA, rei: REI };
-  var CHARACTER_ORDER = ['mika', 'rei'];
+  // Boss 3 — the Ember Seer. Blindfolded, crowned in flame.
+  var EMBER = {
+    width: 48,
+    height: 96,
+    body: [
+      // Flame crown licking upward behind the head.
+      { p: [[24, 2], [19, 14], [24, 11], [29, 14]], c: '#ff8a2f' },
+      { p: [[14, 8], [11, 20], [16, 16]], c: '#e05a1f' },
+      { p: [[34, 8], [37, 20], [32, 16]], c: '#e05a1f' },
+      { p: [[24, 6], [21, 14], [24, 12], [27, 14]], c: '#ffd45f' },
+      // Wild, upswept hair.
+      { e: [24, 27, 17, 19], c: '#7a2a14' },
+      { p: [[10, 26], [3, 40], [8, 50], [14, 36]], c: '#7a2a14' },
+      { p: [[38, 26], [45, 40], [40, 50], [34, 36]], c: '#7a2a14' },
+      { p: [[11, 28], [6, 39], [10, 46], [14, 35]], c: '#a8401c' },
+      { p: [[37, 28], [42, 39], [38, 46], [34, 35]], c: '#a8401c' },
+      { e: [24, 30, 12.5, 13.5], c: SKIN },
+      { e: [24, 19, 13, 8], c: '#a8401c' },
+      { r: [21, 42, 6, 5], c: SKIN_S },
+      // Ragged seer's robe with a glowing sash.
+      { p: [[15, 46], [33, 46], [40, 75], [8, 75]], c: '#6b2416' },
+      { p: [[16, 45], [32, 45], [28, 57], [20, 57]], c: '#c0491f' },
+      { e: [12, 55, 5, 11], c: '#6b2416' },
+      { e: [36, 55, 5, 11], c: '#6b2416' },
+      { e: [11, 65, 4, 4], c: SKIN },
+      { e: [37, 65, 4, 4], c: SKIN },
+      { r: [11, 63, 26, 3], c: '#ff9a3f' },
+      { p: [[8, 72], [40, 72], [44, 86], [4, 86]], c: '#4a1a10' },
+      { p: [[10, 74], [38, 74], [40, 82], [8, 82]], c: '#8a3218' },
+      { r: [17, 86, 6, 7], c: SKIN_S },
+      { r: [25, 86, 6, 7], c: SKIN_S },
+      { r: [15, 92, 9, 4], c: '#2a1008' },
+      { r: [24, 92, 9, 4], c: '#2a1008' }
+    ],
+    faces: {
+      // Blindfolded, so the "eyes" are a band with a rune where sight was.
+      idle: [
+        { r: [11, 27, 26, 6], c: '#3a1408' },
+        { e: [24, 30, 2, 2.4], c: '#ffb04f' },
+        { r: [22, 37, 4, 1.4], c: '#8a2a2a' }
+      ],
+      happy: [
+        { r: [11, 27, 26, 6], c: '#3a1408' },
+        { e: [24, 30, 2.6, 3], c: '#ffd45f' },
+        { p: [[21, 37], [27, 37], [24, 40]], c: '#8a2a2a' }
+      ],
+      cheer: [
+        { r: [11, 26, 26, 7], c: '#3a1408' },
+        { e: [24, 30, 3.4, 3.6], c: '#fff0a0' },
+        { e: [16, 30, 1.6, 1.6], c: '#ffb04f' },
+        { e: [32, 30, 1.6, 1.6], c: '#ffb04f' },
+        { e: [24, 38, 3.6, 2.8], c: '#8a2a2a' }
+      ],
+      panic: [
+        { r: [11, 27, 26, 6], c: '#3a1408' },
+        { e: [24, 30, 1.2, 1.4], c: '#ff6a2f' },
+        { e: [24, 38, 1.8, 2.2], c: '#8a2a2a' },
+        { e: [37, 22, 2, 3], c: '#ffd9a0' }
+      ],
+      lose: [
+        { r: [11, 27, 26, 6], c: '#2a0e06' },
+        { r: [20, 29, 8, 1.6], c: '#6b3020' },
+        { p: [[20, 40], [24, 37], [28, 40], [24, 38.6]], c: '#8a2a2a' }
+      ]
+    }
+  };
+
+  // Boss 4 — the Frostbound. Ice crown, pale and still.
+  var FROST = {
+    width: 48,
+    height: 96,
+    body: [
+      // Ice shards rising from the crown.
+      { p: [[24, 1], [21, 13], [27, 13]], c: '#bfeaff' },
+      { p: [[15, 6], [12, 17], [18, 15]], c: '#8fd0f0' },
+      { p: [[33, 6], [36, 17], [30, 15]], c: '#8fd0f0' },
+      { e: [24, 27, 17, 20], c: '#2a4a6b' },
+      // Long straight fall of pale hair.
+      { p: [[7, 29], [41, 29], [39, 74], [33, 80], [15, 80], [9, 74]], c: '#2a4a6b' },
+      { p: [[9, 32], [15, 32], [14, 72], [10, 69]], c: '#5f8fb8' },
+      { p: [[33, 32], [39, 32], [38, 69], [34, 72]], c: '#5f8fb8' },
+      { e: [24, 29, 12.5, 14], c: '#e8dfd6' },
+      { e: [24, 17, 13.5, 9], c: '#2a4a6b' },
+      { p: [[11, 21], [37, 21], [35, 26], [13, 26]], c: '#2a4a6b' },
+      { r: [21, 42, 6, 5], c: '#cfc4ba' },
+      // Frozen mantle with an icy collar.
+      { p: [[14, 46], [34, 46], [39, 78], [9, 78]], c: '#1e3a5a' },
+      { p: [[14, 45], [24, 44], [34, 45], [29, 56], [24, 59], [19, 56]], c: '#7fc0e0' },
+      { e: [11, 56, 5, 12], c: '#1e3a5a' },
+      { e: [37, 56, 5, 12], c: '#1e3a5a' },
+      { e: [10, 67, 4, 4], c: '#e8dfd6' },
+      { e: [38, 67, 4, 4], c: '#e8dfd6' },
+      { e: [24, 66, 3.5, 3.5], c: '#cfeeff' },
+      { r: [17, 78, 6, 13], c: '#16283f' },
+      { r: [25, 78, 6, 13], c: '#16283f' },
+      { r: [15, 90, 9, 6], c: '#0d1826' },
+      { r: [24, 90, 9, 6], c: '#0d1826' }
+    ],
+    faces: {
+      idle: [
+        { e: [18, 30, 3.2, 3.4], c: '#ffffff' },
+        { e: [30, 30, 3.2, 3.4], c: '#ffffff' },
+        { e: [18, 30, 2.2, 2.6], c: '#5fc0e8' },
+        { e: [30, 30, 2.2, 2.6], c: '#5fc0e8' },
+        { r: [16, 28, 2, 2], c: '#ffffff' },
+        { r: [28, 28, 2, 2], c: '#ffffff' },
+        { r: [13, 25, 6, 1.6], c: '#8fb0c8' },
+        { r: [29, 25, 6, 1.6], c: '#8fb0c8' },
+        { r: [22, 37, 4, 1.2], c: '#8a5f6a' }
+      ],
+      happy: [
+        { e: [18, 30, 3.2, 3.2], c: '#ffffff' },
+        { e: [30, 30, 3.2, 3.2], c: '#ffffff' },
+        { e: [18, 30, 2.2, 2.4], c: '#5fc0e8' },
+        { e: [30, 30, 2.2, 2.4], c: '#5fc0e8' },
+        { r: [16, 28, 2, 2], c: '#ffffff' },
+        { r: [28, 28, 2, 2], c: '#ffffff' },
+        { p: [[21, 37], [27, 37], [24, 39.5]], c: '#8a5f6a' },
+        { e: [13, 34, 2.6, 1.6], c: '#a8d8f0' },
+        { e: [35, 34, 2.6, 1.6], c: '#a8d8f0' }
+      ],
+      cheer: [
+        { p: [[14, 31], [18, 27], [22, 31], [20, 31], [18, 29], [16, 31]], c: '#2a4a6b' },
+        { p: [[26, 31], [30, 27], [34, 31], [32, 31], [30, 29], [28, 31]], c: '#2a4a6b' },
+        { e: [24, 38, 3.4, 2.6], c: '#8a5f6a' },
+        { e: [24, 36.8, 2.2, 1], c: '#ffffff' },
+        { e: [13, 34, 3.2, 2], c: '#a8d8f0' },
+        { e: [35, 34, 3.2, 2], c: '#a8d8f0' }
+      ],
+      panic: [
+        { e: [18, 30, 3.6, 4.4], c: '#ffffff' },
+        { e: [30, 30, 3.6, 4.4], c: '#ffffff' },
+        { e: [18, 30, 1.1, 1.5], c: '#5fc0e8' },
+        { e: [30, 30, 1.1, 1.5], c: '#5fc0e8' },
+        { r: [13, 24, 6, 1.6], c: '#8fb0c8' },
+        { r: [29, 24, 6, 1.6], c: '#8fb0c8' },
+        { e: [24, 38, 1.6, 2], c: '#8a5f6a' },
+        { e: [37, 21, 2, 3], c: '#cfeeff' }
+      ],
+      lose: [
+        { p: [[15, 27], [16.5, 26], [21, 32], [19.5, 33]], c: '#2a4a6b' },
+        { p: [[19.5, 26], [21, 27], [16.5, 33], [15, 32]], c: '#2a4a6b' },
+        { p: [[27, 27], [28.5, 26], [33, 32], [31.5, 33]], c: '#2a4a6b' },
+        { p: [[31.5, 26], [33, 27], [28.5, 33], [27, 32]], c: '#2a4a6b' },
+        { p: [[20, 39], [24, 36], [28, 39], [24, 37.6]], c: '#8a5f6a' }
+      ]
+    }
+  };
+
+  var CHARACTERS = { moss: MOSS, witch: WITCH, ember: EMBER, frost: FROST };
+  var CHARACTER_ORDER = ['moss', 'witch', 'ember', 'frost'];
 
   var scratch = null;
 
@@ -1264,6 +1898,7 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 
   return {
     BLOCK_COLORS: BLOCK_COLORS,
+    setBlockColors: setBlockColors,
     shade: shade,
     drawBlock: drawBlock,
     GLYPHS: GLYPHS,
@@ -1277,6 +1912,207 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
     CHARACTER_ORDER: CHARACTER_ORDER,
     drawOps: drawOps,
     drawCharacter: drawCharacter
+  };
+});
+</script>
+<script>
+/* Procedural parallax forest.
+ *
+ * Three depth layers of tree silhouettes plus drifting motes, all generated
+ * from a seeded RNG so a given boss's woods look the same every time you
+ * meet them but different from everyone else's.
+ *
+ * Each layer is rendered once to an offscreen canvas per theme and then
+ * blitted with a scrolling offset — nothing is regenerated per frame.
+ *
+ * Loads as a browser global (TetrisForest) or a CommonJS module. */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.TetrisForest = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  var LAYERS = 3;
+  var MOTE_COUNT = 46;
+
+  // Small deterministic PRNG (mulberry32) so a seed reproduces a wood exactly.
+  function seeded(seed) {
+    var a = seed >>> 0;
+    return function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      var t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function hashId(id) {
+    var h = 2166136261;
+    for (var i = 0; i < id.length; i++) {
+      h ^= id.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  /* One tree: a tapered trunk with a few angled boughs. Deliberately a flat
+   * silhouette — these sit far behind the playfield and only need shape. */
+  function drawTree(ctx, rnd, x, groundY, height, width, color) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(x - width / 2, groundY);
+    ctx.lineTo(x - width * 0.18, groundY - height);
+    ctx.lineTo(x + width * 0.18, groundY - height);
+    ctx.lineTo(x + width / 2, groundY);
+    ctx.closePath();
+    ctx.fill();
+
+    var boughs = 2 + Math.floor(rnd() * 3);
+    for (var i = 0; i < boughs; i++) {
+      var t = 0.35 + rnd() * 0.5;
+      var by = groundY - height * t;
+      var dir = rnd() < 0.5 ? -1 : 1;
+      var len = width * (1.2 + rnd() * 1.8);
+      var thick = Math.max(2, width * 0.22 * (1 - t * 0.5));
+      ctx.beginPath();
+      ctx.moveTo(x, by);
+      ctx.lineTo(x + dir * len, by - len * (0.4 + rnd() * 0.5));
+      ctx.lineWidth = thick;
+      ctx.strokeStyle = color;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+    }
+  }
+
+  function makeLayer(w, h, theme, depth, rnd) {
+    var canvas = typeof document !== 'undefined'
+      ? document.createElement('canvas') : null;
+    if (!canvas) return null;
+    // Double width so the layer can scroll and wrap seamlessly.
+    canvas.width = w * 2;
+    canvas.height = h;
+    var ctx = canvas.getContext('2d');
+
+    var color = theme.forest.trees[depth] || theme.forest.trees[0];
+    var near = depth / (LAYERS - 1);            // 0 = far, 1 = near
+    var count = Math.round((14 - depth * 3) * (theme.forest.density || 1));
+    var groundY = h * (0.72 + near * 0.28);
+
+    for (var i = 0; i < count; i++) {
+      var x = rnd() * canvas.width;
+      var height = h * (0.32 + near * 0.45) * (0.7 + rnd() * 0.6);
+      var width = (10 + near * 26) * (0.7 + rnd() * 0.7);
+      drawTree(ctx, rnd, x, groundY + rnd() * 20, height, width, color);
+    }
+    return canvas;
+  }
+
+  function Forest(canvas) {
+    this.canvas = canvas;
+    this.ctx = canvas ? canvas.getContext('2d') : null;
+    this.layers = [];
+    this.motes = [];
+    this.themeId = null;
+    this.theme = null;
+    this.t = 0;
+  }
+
+  Forest.prototype.setTheme = function (theme) {
+    if (!this.ctx || !theme || theme.id === this.themeId) return;
+    this.themeId = theme.id;
+    this.theme = theme;
+
+    var w = this.canvas.width;
+    var h = this.canvas.height;
+    var rnd = seeded(hashId(theme.id));
+
+    this.layers = [];
+    for (var d = 0; d < LAYERS; d++) {
+      this.layers.push(makeLayer(w, h, theme, d, rnd));
+    }
+
+    this.motes = [];
+    var n = Math.round(MOTE_COUNT * (theme.forest.density || 1));
+    for (var i = 0; i < n; i++) {
+      this.motes.push({
+        x: rnd() * w,
+        y: rnd() * h,
+        size: 1 + Math.floor(rnd() * 3),
+        speed: 0.004 + rnd() * 0.02,
+        drift: (rnd() - 0.5) * 0.012,
+        phase: rnd() * Math.PI * 2
+      });
+    }
+  };
+
+  Forest.prototype.update = function (dt) {
+    if (!this.theme) return;
+    this.t += dt;
+    var h = this.canvas.height;
+    var w = this.canvas.width;
+    var style = this.theme.forest.moteStyle;
+
+    for (var i = 0; i < this.motes.length; i++) {
+      var m = this.motes[i];
+      if (style === 'rise') m.y -= m.speed * dt;
+      else if (style === 'fall') m.y += m.speed * dt;
+      else m.y += Math.sin((this.t + m.phase * 1000) / 2200) * m.speed * dt * 0.4;
+      m.x += m.drift * dt;
+
+      if (m.y < -4) m.y = h + 4;
+      if (m.y > h + 4) m.y = -4;
+      if (m.x < -4) m.x = w + 4;
+      if (m.x > w + 4) m.x = -4;
+    }
+  };
+
+  Forest.prototype.draw = function () {
+    if (!this.ctx || !this.theme) return;
+    var ctx = this.ctx;
+    var w = this.canvas.width;
+    var h = this.canvas.height;
+    var f = this.theme.forest;
+
+    var sky = ctx.createLinearGradient(0, 0, 0, h);
+    sky.addColorStop(0, f.sky[0]);
+    sky.addColorStop(0.55, f.sky[1]);
+    sky.addColorStop(1, f.sky[2]);
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, w, h);
+
+    // Parallax: nearer layers slide faster.
+    for (var d = 0; d < this.layers.length; d++) {
+      var layer = this.layers[d];
+      if (!layer) continue;
+      var speed = 0.004 + d * 0.008;
+      var offset = (this.t * speed) % w;
+      ctx.globalAlpha = 0.55 + d * 0.2;
+      ctx.drawImage(layer, -offset, 0);
+      ctx.drawImage(layer, w - offset, 0);
+    }
+    ctx.globalAlpha = 1;
+
+    var fog = ctx.createLinearGradient(0, h * 0.45, 0, h);
+    fog.addColorStop(0, 'rgba(0,0,0,0)');
+    fog.addColorStop(1, f.fog);
+    ctx.fillStyle = fog;
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.fillStyle = f.motes;
+    for (var i = 0; i < this.motes.length; i++) {
+      var m = this.motes[i];
+      ctx.globalAlpha = 0.25 + 0.5 * (0.5 + 0.5 * Math.sin((this.t + m.phase * 900) / 700));
+      ctx.fillRect(Math.round(m.x), Math.round(m.y), m.size, m.size);
+    }
+    ctx.globalAlpha = 1;
+  };
+
+  return {
+    Forest: Forest,
+    seeded: seeded,
+    hashId: hashId,
+    LAYERS: LAYERS,
+    MOTE_COUNT: MOTE_COUNT
   };
 });
 </script>
@@ -1401,14 +2237,170 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 });
 </script>
 <script>
+/* Sound effects, synthesised with WebAudio.
+ *
+ * Everything is generated from oscillators and gain envelopes rather than
+ * loaded from files, so the single-file build stays self-contained. Tuned
+ * dark to match the forest: low chimes and rune hums rather than arcade
+ * blips, plus a sting when a boss takes over.
+ *
+ * Loads as a browser global (TetrisSound) or a CommonJS module. */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.TetrisSound = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  var STORAGE_KEY = 'tetris-muted';
+
+  /* Each voice is [frequency, startOffset, duration, waveform, gain, sweepTo].
+   * Offsets let a cue arpeggiate without scheduling logic at the call site.
+   * Pitches lean on a minor scale, which is what makes it read as ominous
+   * rather than cheerful. */
+  var CUES = {
+    move:     [[196, 0, 0.035, 'triangle', 0.28]],
+    rotate:   [[262, 0, 0.045, 'triangle', 0.30]],
+    hold:     [[233, 0, 0.07, 'sine', 0.34]],
+    softdrop: [[147, 0, 0.03, 'triangle', 0.16]],
+    lock:     [[110, 0, 0.09, 'sine', 0.5, 62]],
+    harddrop: [[82, 0, 0.12, 'triangle', 0.46, 44]],
+    clear: [
+      [330, 0, 0.10, 'sine', 0.40],
+      [392, 0.06, 0.10, 'sine', 0.40],
+      [523, 0.12, 0.16, 'sine', 0.40]
+    ],
+    tetris: [
+      [262, 0, 0.10, 'sine', 0.48],
+      [311, 0.07, 0.10, 'sine', 0.48],
+      [392, 0.14, 0.10, 'sine', 0.48],
+      [523, 0.21, 0.28, 'sine', 0.52]
+    ],
+    tspin: [
+      [415, 0, 0.09, 'triangle', 0.46],
+      [554, 0.07, 0.09, 'triangle', 0.46],
+      [740, 0.14, 0.22, 'triangle', 0.46]
+    ],
+    levelup: [
+      [294, 0, 0.09, 'sine', 0.42],
+      [370, 0.09, 0.09, 'sine', 0.42],
+      [466, 0.18, 0.24, 'sine', 0.46]
+    ],
+    // Boss arrival: a low swell under a struck bell.
+    boss: [
+      [55, 0, 0.9, 'sawtooth', 0.34, 41],
+      [220, 0.05, 0.5, 'sine', 0.34],
+      [277, 0.16, 0.5, 'sine', 0.30],
+      [330, 0.28, 0.6, 'sine', 0.28]
+    ],
+    // Telegraph before a garbage row rises.
+    warn:     [[139, 0, 0.16, 'square', 0.26, 110]],
+    garbage:  [[73, 0, 0.22, 'sawtooth', 0.42, 46]],
+    surge:    [[311, 0, 0.30, 'sawtooth', 0.34, 622]],
+    gameover: [
+      [220, 0, 0.18, 'sawtooth', 0.38],
+      [175, 0.18, 0.18, 'sawtooth', 0.38],
+      [131, 0.36, 0.18, 'sawtooth', 0.38],
+      [87, 0.54, 0.55, 'sawtooth', 0.42, 44]
+    ]
+  };
+
+  function readMuted() {
+    try { return localStorage.getItem(STORAGE_KEY) === '1'; }
+    catch (e) { return false; }
+  }
+
+  /* `options.context` exists so tests can inject a stub. In the browser the
+   * real AudioContext is built lazily on first use, because browsers refuse
+   * to start audio before a user gesture. */
+  function Sound(options) {
+    options = options || {};
+    this.ctx = options.context || null;
+    this.master = null;
+    this.volume = options.volume === undefined ? 0.2 : options.volume;
+    this.muted = options.muted === undefined ? readMuted() : options.muted;
+    this.played = [];
+    if (this.ctx) this.connect();
+  }
+
+  Sound.prototype.connect = function () {
+    if (this.master || !this.ctx.createGain) return;
+    this.master = this.ctx.createGain();
+    this.master.gain.value = this.volume;
+    this.master.connect(this.ctx.destination);
+  };
+
+  Sound.prototype.ensure = function () {
+    if (this.ctx) {
+      if (this.ctx.state === 'suspended' && this.ctx.resume) this.ctx.resume();
+      return true;
+    }
+    if (typeof window === 'undefined') return false;
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return false;
+    this.ctx = new AC();
+    this.connect();
+    return true;
+  };
+
+  Sound.prototype.setMuted = function (muted) {
+    this.muted = !!muted;
+    try { localStorage.setItem(STORAGE_KEY, this.muted ? '1' : '0'); } catch (e) {}
+    if (this.master) this.master.gain.value = this.muted ? 0 : this.volume;
+    return this.muted;
+  };
+
+  Sound.prototype.toggleMute = function () { return this.setMuted(!this.muted); };
+
+  Sound.prototype.voice = function (freq, at, duration, type, gain, sweepTo) {
+    var osc = this.ctx.createOscillator();
+    var env = this.ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, at);
+    if (sweepTo) osc.frequency.exponentialRampToValueAtTime(sweepTo, at + duration);
+
+    env.gain.setValueAtTime(0.0001, at);
+    env.gain.exponentialRampToValueAtTime(gain, at + 0.008);
+    env.gain.exponentialRampToValueAtTime(0.0001, at + duration);
+
+    osc.connect(env);
+    env.connect(this.master);
+    osc.start(at);
+    osc.stop(at + duration + 0.02);
+  };
+
+  Sound.prototype.play = function (name) {
+    var cue = CUES[name];
+    if (!cue) return false;
+    this.played.push(name);
+    if (this.muted) return false;
+    if (!this.ensure() || !this.master) return false;
+
+    var now = this.ctx.currentTime;
+    for (var i = 0; i < cue.length; i++) {
+      var v = cue[i];
+      this.voice(v[0], now + v[1], v[2], v[3], v[4], v[5]);
+    }
+    return true;
+  };
+
+  return { Sound: Sound, CUES: CUES, STORAGE_KEY: STORAGE_KEY };
+});
+</script>
+<script>
 /* Tetris — rendering, input and the animation loop.
- * Game rules live in engine.js; pixel assets in sprites.js; effects in fx.js. */
+ *
+ * Rules live in engine.js, boss/palette data in theme.js, pixel assets in
+ * sprites.js, the background in forest.js, effects in fx.js, audio in
+ * sound.js. This file wires them together. */
 (function () {
   'use strict';
 
   var E = window.TetrisEngine;
+  var T = window.TetrisTheme;
   var A = window.TetrisArt;
+  var FR = window.TetrisForest;
   var FX = window.TetrisFx;
+  var SND = window.TetrisSound;
 
   var COLS = E.COLS, ROWS = E.ROWS, HIDDEN = E.HIDDEN, TOTAL_ROWS = E.TOTAL_ROWS;
 
@@ -1418,53 +2410,104 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   var DAS = 150;
   var ARR = 33;
 
-  var INK = '#191a4a';
-  var LABEL = '#d4297f';       // pink reads clearly at 1x glyph size on white
+  var $ = function (id) { return document.getElementById(id); };
 
-  var boardCanvas = document.getElementById('board');
+  var boardCanvas = $('board');
   var boardCtx = boardCanvas.getContext('2d');
-  var mascotCanvas = document.getElementById('mascot');
-  var mascotCtx = mascotCanvas.getContext('2d');
-  var nextCtx = document.getElementById('next').getContext('2d');
-  var holdCtx = document.getElementById('hold').getContext('2d');
-  var statsCtx = document.getElementById('stats-canvas').getContext('2d');
-  var backdrop = document.getElementById('backdrop');
-  var overlay = document.getElementById('overlay');
-  var overlayTitle = document.getElementById('overlay-title');
-  var overlayText = document.getElementById('overlay-text');
-  var overlayBtn = document.getElementById('overlay-btn');
-  var overlayHelp = document.getElementById('overlay-help');
-  var pauseBtn = document.getElementById('btn-pause');
-  var restartBtn = document.getElementById('btn-restart');
-  var mascotBtn = document.getElementById('btn-mascot');
-  var scoreEl = document.getElementById('score');
-  var linesEl = document.getElementById('lines');
-  var levelEl = document.getElementById('level');
-  var bestEl = document.getElementById('best');
+  var bossCanvas = $('boss');
+  var bossCtx = bossCanvas.getContext('2d');
+  var forestCanvas = $('forest');
+  var nextCtx = $('next').getContext('2d');
+  var holdCtx = $('hold').getContext('2d');
+  var statsCtx = $('stats-canvas').getContext('2d');
+  var overlay = $('overlay');
+  var overlayTitle = $('overlay-title');
+  var overlayText = $('overlay-text');
+  var overlayBtn = $('overlay-btn');
+  var overlayHelp = $('overlay-help');
+  var overlayOptions = $('overlay-options');
+  var bossCard = $('boss-card');
+  var bossName = $('boss-name');
+  var pauseBtn = $('btn-pause');
+  var restartBtn = $('btn-restart');
+  var bossBtn = $('btn-boss');
+  var soundBtn = $('btn-sound');
+  var motionBtn = $('btn-motion');
+  var hazardBtn = $('btn-hazards');
 
-  [boardCtx, mascotCtx, nextCtx, holdCtx, statsCtx].forEach(function (ctx) {
+  [boardCtx, bossCtx, nextCtx, holdCtx, statsCtx].forEach(function (ctx) {
     ctx.imageSmoothingEnabled = false;
   });
 
   var game = new E.Game({ clearDelay: CLEAR_DELAY });
   var fx = new FX.Fx();
+  var sound = new SND.Sound();
+  var forest = new FR.Forest(forestCanvas);
+
   var wasOver = false;
   var input = { left: false, right: false };
   var dasDir = 0, dasTimer = 0, arrTimer = 0;
   var lastFrame = 0;
 
-  function blockColor(type) {
-    return A.BLOCK_COLORS[type] || E.PIECES[type].color;
+  var prefersCalm = typeof window.matchMedia === 'function' &&
+                    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var motionOn = !prefersCalm;
+  var bossOn = true;
+
+  function blockColor(type) { return A.BLOCK_COLORS[type] || E.PIECES[type].color; }
+
+  // ------------------------------------------------------------------ theming
+
+  var theme = null;
+  var themeFlash = 0;
+
+  /* One place decides colour: the boss's palette is written to :root as
+   * custom properties, handed to the block painter, and handed to the
+   * forest. Nothing downstream keeps its own copy. */
+  function applyTheme(boss, announce) {
+    if (!boss || (theme && theme.id === boss.id)) return;
+    theme = boss;
+
+    var root = document.documentElement.style;
+    root.setProperty('--page', boss.ui.page);
+    root.setProperty('--panel', boss.ui.panel);
+    root.setProperty('--panel-edge', boss.ui.panelEdge);
+    root.setProperty('--rune', boss.ui.rune);
+    root.setProperty('--ink', boss.ui.ink);
+    root.setProperty('--ink-soft', boss.ui.inkSoft);
+    root.setProperty('--accent', boss.ui.accent);
+    root.setProperty('--accent-2', boss.ui.accent2);
+    root.setProperty('--well', boss.ui.well);
+
+    A.setBlockColors(boss.blocks);
+    forest.setTheme(boss);
+    game.setHazards(boss.hazards);
+    bossState.name = null;          // force the sprite to recompose
+    shown.score = -1;               // and the readouts to repaint
+
+    if (announce) {
+      bossName.textContent = boss.name;
+      bossCard.classList.add('show');
+      clearTimeout(applyTheme.cardTimer);
+      applyTheme.cardTimer = setTimeout(function () {
+        bossCard.classList.remove('show');
+      }, 2600);
+      sound.play('boss');
+      themeFlash = 1;
+      if (motionOn) fx.addShake(4);
+    }
   }
 
-  // --------------------------------------------------------- visual tracking
+  // -------------------------------------------------------- visual tracking
 
-  // The engine owns cell positions; these ease toward them so pieces glide.
   var visual = { x: 0, y: 0, squash: 0 };
   var pieceRef = null;
   var trail = null;
   var prevClearRows = null;
   var prevLevel = 1;
+  var prevGarbage = 0;
+  var warnPulse = 0;
+  var skipLockSound = false;
 
   function resetVisual() {
     if (!game.piece) return;
@@ -1476,44 +2519,62 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   function trackPiece(dt) {
     if (!game.piece) { pieceRef = null; return; }
 
-    // A new piece must appear where it spawns, never slide in from the last.
     if (game.piece !== pieceRef) {
+      // A different piece object while one was already tracked means the
+      // previous piece locked. Hold clears pieceRef, so swaps do not fire it.
+      if (pieceRef !== null) {
+        if (!skipLockSound) sound.play('lock');
+        skipLockSound = false;
+      }
       pieceRef = game.piece;
       resetVisual();
       return;
     }
-    if (game.clearRows) return;    // hold still while rows are flashing
+    if (game.clearRows) return;
 
+    if (!motionOn) {
+      visual.x = game.piece.x;
+      visual.y = game.piece.y;
+      visual.squash = 0;
+      return;
+    }
     visual.x = FX.approach(visual.x, game.piece.x, 0.55, dt);
     visual.y = FX.approach(visual.y, game.piece.y, 0.45, dt);
     if (visual.squash > 0) visual.squash = Math.max(0, visual.squash - dt / 160);
   }
 
-  // ------------------------------------------------------------------ events
+  // ------------------------------------------------------------------- events
 
   function onHardDrop(distance, cells, px, py) {
+    sound.play('harddrop');
+    skipLockSound = true;
+    visual.squash = motionOn ? 1 : 0;
+    if (!motionOn) return;
+
     if (distance > 0) {
       trail = { cells: cells, x: px, from: py - distance, to: py, life: 200, ttl: 200 };
     }
     fx.addShake(1.5 + Math.min(distance, 20) * 0.35);
-    visual.squash = 1;
 
     var n = cells.length;
     for (var r = 0; r < n; r++) {
       for (var c = 0; c < n; c++) {
         if (!cells[r][c]) continue;
-        var isFloor = r + 1 >= n || !cells[r + 1][c];
-        if (!isFloor) continue;
-        var sx = (px + c) * CELL + CELL / 2;
+        if (r + 1 < n && cells[r + 1][c]) continue;
         var sy = (py + r - HIDDEN) * CELL + CELL;
-        if (sy > 0) fx.emit(sx, sy, '#ffffff', 3, 0.7);
+        if (sy > 0) fx.emit((px + c) * CELL + CELL / 2, sy, theme.ui.rune, 3, 0.7);
       }
     }
   }
 
-  // Rows still hold their blocks while the clear animation runs, so colours
-  // can be sampled straight off the grid before it collapses.
+  // Rows still hold their blocks during the clear animation, so colours can
+  // be sampled off the grid before it collapses.
   function onLinesCleared(rows) {
+    if (/T-SPIN/.test(game.message)) sound.play('tspin');
+    else if (rows.length === 4) sound.play('tetris');
+    else sound.play('clear');
+    if (!motionOn) return;
+
     for (var i = 0; i < rows.length; i++) {
       var gy = rows[i];
       var colors = [];
@@ -1526,157 +2587,222 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
     fx.addShake(2 + rows.length * 1.6);
   }
 
-  function detectEvents() {
+  function detectEvents(dt) {
     if (game.clearRows && !prevClearRows) onLinesCleared(game.clearRows);
     prevClearRows = game.clearRows;
 
     if (game.level !== prevLevel) {
+      var wasHigher = game.level > prevLevel;
+      var nextBoss = T.bossForLevel(game.level);
+      var changed = !theme || nextBoss.id !== theme.id;
       prevLevel = game.level;
-      backdrop.style.filter = 'saturate(' + (1.05 + game.level * 0.06) +
-                              ') hue-rotate(' + ((game.level - 1) * 14) + 'deg)';
+      if (wasHigher && !changed) sound.play('levelup');
+      applyTheme(nextBoss, wasHigher && changed);
     }
+
+    // A garbage row that arrived without warning would feel like cheating,
+    // so the telegraph pulses and ticks before it lands.
+    var warn = game.garbageWarning();
+    if (warn > 0) {
+      warnPulse += dt;
+      if (warnPulse > 320) { warnPulse = 0; sound.play('warn'); }
+    } else {
+      warnPulse = 0;
+    }
+
+    if (game.garbageRaised !== prevGarbage) {
+      prevGarbage = game.garbageRaised;
+      sound.play('garbage');
+      if (motionOn) {
+        fx.addShake(5);
+        for (var x = 0; x < COLS; x++) {
+          fx.emit(x * CELL + CELL / 2, ROWS * CELL, theme.ui.accent, 4, 1.1);
+        }
+      }
+    }
+
+    if (game.surging() && !detectEvents.wasSurging) sound.play('surge');
+    detectEvents.wasSurging = game.surging();
+
+    if (themeFlash > 0) themeFlash = Math.max(0, themeFlash - dt / 900);
   }
 
-  // ------------------------------------------------------------------ mascot
+  // -------------------------------------------------------------------- boss
 
-  var mascotOn = true;
-  var mascotScale = 5;
-  var mascotBuffer = document.createElement('canvas');
-  var mascotBufferCtx = mascotBuffer.getContext('2d');
-  var mascotState = { name: null, face: null, drawn: false };
-  var mascotAlpha = 0.25;
-  var mascotPulse = 0;
+  var bossScale = 5;
+  var bossBuffer = document.createElement('canvas');
+  var bossBufferCtx = bossBuffer.getContext('2d');
+  var bossState = { name: null, face: null, drawn: false };
+  var bossAlpha = 0.58;         // 0.25 once made the art effectively invisible
+  var bossPulse = 0;
   var faceHold = 0;
   var currentFace = 'idle';
 
-  function characterName() {
-    var names = A.CHARACTER_ORDER;
-    if (!names || !names.length) return null;
-    return game.level >= 5 && names.length > 1 ? names[1] : names[0];
-  }
-
   function stackHeight() {
     for (var y = HIDDEN; y < TOTAL_ROWS; y++) {
-      for (var x = 0; x < COLS; x++) {
-        if (game.grid[y][x]) return TOTAL_ROWS - y;
-      }
+      for (var x = 0; x < COLS; x++) if (game.grid[y][x]) return TOTAL_ROWS - y;
     }
     return 0;
   }
 
   function wantedFace() {
-    if (game.status === 'over') return 'lose';
-    if (game.messageTimer > 0 && /TETRIS|T-SPIN|PERFECT/.test(game.message)) return 'cheer';
-    if (game.messageTimer > 0) return 'happy';
-    if (stackHeight() > ROWS * 0.7) return 'panic';
+    if (game.status === 'over') return game.finished ? 'panic' : 'lose';
+    if (game.messageTimer > 0 && /TETRIS|T-SPIN|PERFECT/.test(game.message)) return 'panic';
+    if (game.messageTimer > 0) return 'lose';
+    if (stackHeight() > ROWS * 0.7) return 'cheer';   // the boss is winning
     return 'idle';
   }
 
-  // A short hold stops the expression flickering between frames.
   function updateFace(dt) {
     faceHold -= dt;
     var want = wantedFace();
-    var urgent = want === 'lose' || want === 'cheer';
+    var urgent = want === 'panic' || want === 'lose';
     if (want !== currentFace && (faceHold <= 0 || urgent)) {
       currentFace = want;
       faceHold = 400;
     }
-    if (game.messageTimer > 0 && /TETRIS|T-SPIN|PERFECT/.test(game.message)) {
-      mascotPulse = 1;
-    }
-    if (mascotPulse > 0) mascotPulse = Math.max(0, mascotPulse - dt / 700);
+    if (game.messageTimer > 0 && /TETRIS|T-SPIN|PERFECT/.test(game.message)) bossPulse = 1;
+    if (bossPulse > 0) bossPulse = Math.max(0, bossPulse - dt / 700);
   }
 
-  /* Only the upper half of the character is kept. Her legs and skirt are big
-   * flat mid-tones that turn to muddy slabs behind a stack, so the sprite is
-   * faded out above the play area and the expressive part is what remains. */
-  function composeMascot(name, face) {
+  /* Only the upper half is kept: at full height the flat mid-tones of a
+   * robe turn to muddy slabs behind a stack. */
+  function composeBoss(name, face) {
     var ch = A.CHARACTERS[name];
     if (!ch) return false;
-    var w = ch.width * mascotScale;
-    var h = ch.height * mascotScale;
-    mascotBuffer.width = w;
-    mascotBuffer.height = h;
-    mascotBufferCtx.imageSmoothingEnabled = false;
-    mascotBufferCtx.clearRect(0, 0, w, h);
-    A.drawCharacter(mascotBufferCtx, ch, face, 0, 0, mascotScale);
+    var w = ch.width * bossScale;
+    var h = ch.height * bossScale;
+    bossBuffer.width = w;
+    bossBuffer.height = h;
+    bossBufferCtx.imageSmoothingEnabled = false;
+    bossBufferCtx.clearRect(0, 0, w, h);
+    A.drawCharacter(bossBufferCtx, ch, face, 0, 0, bossScale);
 
-    var fade = mascotBufferCtx.createLinearGradient(0, h * 0.42, 0, h * 0.78);
+    var fade = bossBufferCtx.createLinearGradient(0, h * 0.42, 0, h * 0.78);
     fade.addColorStop(0, 'rgba(0,0,0,1)');
     fade.addColorStop(1, 'rgba(0,0,0,0)');
-    mascotBufferCtx.globalCompositeOperation = 'destination-in';
-    mascotBufferCtx.fillStyle = fade;
-    mascotBufferCtx.fillRect(0, 0, w, h);
-    mascotBufferCtx.globalCompositeOperation = 'source-over';
+    bossBufferCtx.globalCompositeOperation = 'destination-in';
+    bossBufferCtx.fillStyle = fade;
+    bossBufferCtx.fillRect(0, 0, w, h);
+    bossBufferCtx.globalCompositeOperation = 'source-over';
     return true;
   }
 
-  function drawMascot() {
-    var w = mascotCanvas.width, h = mascotCanvas.height;
-    mascotCtx.clearRect(0, 0, w, h);
-    if (!mascotOn || !A.CHARACTERS) return;
+  function drawBoss() {
+    var w = bossCanvas.width, h = bossCanvas.height;
+    bossCtx.clearRect(0, 0, w, h);
+    if (!bossOn || !theme) return;
 
-    var name = characterName();
-    if (!name) return;
-
-    if (mascotState.name !== name || mascotState.face !== currentFace) {
-      mascotState.drawn = composeMascot(name, currentFace);
-      mascotState.name = name;
-      mascotState.face = currentFace;
+    if (bossState.name !== theme.sprite || bossState.face !== currentFace) {
+      bossState.drawn = composeBoss(theme.sprite, currentFace);
+      bossState.name = theme.sprite;
+      bossState.face = currentFace;
     }
-    if (!mascotState.drawn) return;
+    if (!bossState.drawn) return;
 
-    mascotCtx.globalAlpha = mascotAlpha + mascotPulse * 0.2;
-    mascotCtx.drawImage(mascotBuffer,
-      Math.round((w - mascotBuffer.width) / 2), 30);
-    mascotCtx.globalAlpha = 1;
+    bossCtx.globalAlpha = Math.min(0.95, bossAlpha + bossPulse * 0.3 + themeFlash * 0.25);
+    bossCtx.drawImage(bossBuffer, Math.round((w - bossBuffer.width) / 2), 30);
+    bossCtx.globalAlpha = 1;
   }
 
   // ------------------------------------------------------------------ scores
 
-  function bestScore() {
-    try { return parseInt(localStorage.getItem('tetris-best') || '0', 10) || 0; }
-    catch (e) { return 0; }
+  function scoreKey(mode) { return 'tetris-scores-' + mode; }
+
+  function loadScores(mode) {
+    try {
+      var raw = JSON.parse(localStorage.getItem(scoreKey(mode)) || '[]');
+      return Array.isArray(raw) ? raw : [];
+    } catch (e) { return []; }
   }
 
-  function saveBest(value) {
-    try { localStorage.setItem('tetris-best', String(value)); } catch (e) {}
+  // Sprint ranks by time, the rest by score — they are not comparable.
+  function rankScores(mode, list) {
+    list.sort(function (a, b) {
+      if (mode === 'sprint') {
+        if (a.complete !== b.complete) return a.complete ? -1 : 1;
+        if (a.complete) return a.time - b.time;
+      }
+      return b.score - a.score;
+    });
+    return list.slice(0, 5);
+  }
+
+  function saveScore(mode, entry) {
+    var list = rankScores(mode, loadScores(mode).concat([entry]));
+    try { localStorage.setItem(scoreKey(mode), JSON.stringify(list)); } catch (e) {}
+    return list;
+  }
+
+  function bestScore() {
+    var list = loadScores(game.mode);
+    var best = 0;
+    for (var i = 0; i < list.length; i++) best = Math.max(best, list[i].score || 0);
+    return best;
+  }
+
+  function formatTime(ms) {
+    var total = Math.max(0, Math.floor(ms / 1000));
+    var m = Math.floor(total / 60);
+    var s = total % 60;
+    return m + ':' + (s < 10 ? '0' : '') + s;
   }
 
   // ----------------------------------------------------------------- overlay
 
-  function setOverlay(title, text, button, help) {
-    if (title === null) {
-      overlay.classList.add('hidden');
-      return;
-    }
+  function setOverlay(title, text, button, help, options) {
+    if (title === null) { overlay.classList.add('hidden'); return; }
     overlayTitle.textContent = title;
     overlayText.textContent = text;
     overlayBtn.textContent = button;
     overlayHelp.classList.toggle('hidden', !help);
+    overlayOptions.classList.toggle('hidden', !options);
     overlay.classList.remove('hidden');
   }
 
-  function showTitle() { setOverlay('TETRIS', '', 'Play', true); }
+  function scoreboard(mode, list) {
+    if (!list.length) return '';
+    var out = ['', mode === 'sprint' ? 'FASTEST' : 'DEEPEST RUNS'];
+    for (var i = 0; i < list.length; i++) {
+      var e = list[i];
+      out.push((i + 1) + '.  ' + (mode === 'sprint' && e.complete
+        ? formatTime(e.time) + '   ' + e.score.toLocaleString()
+        : e.score.toLocaleString() + '   lv' + (e.level || 1)));
+    }
+    return out.join('\n');
+  }
+
+  function showTitle() {
+    setOverlay('DEEPWOOD', scoreboard(game.mode, loadScores(game.mode)).trim(),
+               'Enter', true, true);
+  }
 
   function showGameOver() {
-    var best = bestScore();
-    var beat = game.score > best;
-    if (beat) { best = game.score; saveBest(best); }
-    setOverlay('GAME OVER',
-      (beat && game.score > 0 ? 'New best score!\n\n' : '') +
-      'Score ' + game.score.toLocaleString() +
+    var entry = {
+      score: game.score, lines: game.lines, level: game.level,
+      time: Math.round(game.elapsed), complete: !!game.finished
+    };
+    var list = saveScore(game.mode, entry);
+    var placed = list.indexOf(entry);
+
+    var headline = game.finished
+      ? (game.mode === 'sprint' ? 'CLEARED!' : 'TIME!')
+      : 'YOU FELL';
+    var summary = 'Score ' + game.score.toLocaleString() +
       '\nLines ' + game.lines + '  ·  Level ' + game.level +
-      '\nBest ' + best.toLocaleString(),
-      'Play Again', false);
+      '\nTime ' + formatTime(game.elapsed) +
+      '\nFelled by ' + (theme ? theme.name.replace(/^THE /, '') : '?');
+    if (placed === 0) summary = 'Deepest run yet!\n\n' + summary;
+
+    setOverlay(headline, summary + scoreboard(game.mode, list), 'Again', false, true);
   }
 
   function syncOverlay() {
     if (game.status === 'over') {
-      if (!wasOver) { wasOver = true; showGameOver(); }
+      if (!wasOver) { wasOver = true; sound.play('gameover'); showGameOver(); }
     } else {
       wasOver = false;
-      if (game.status === 'paused') setOverlay('PAUSED', '', 'Resume', false);
+      if (game.status === 'paused') setOverlay('PAUSED', '', 'Resume', false, false);
       else if (game.status === 'playing') setOverlay(null);
     }
     pauseBtn.textContent = game.status === 'paused' ? 'Resume' : 'Pause';
@@ -1685,7 +2811,7 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 
   // ------------------------------------------------------------------- stats
 
-  var shown = { score: -1, lines: -1, level: -1, best: -1 };
+  var shown = { score: -1, lines: -1, level: -1, best: -1, clock: '' };
 
   function pad(value, width) {
     var s = String(value);
@@ -1693,44 +2819,51 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
     return s;
   }
 
+  function clockText() {
+    return formatTime(game.mode === 'ultra' ? game.timeRemaining() : game.elapsed);
+  }
+
   function drawStats() {
     var best = Math.max(bestScore(), game.score);
+    var clock = clockText();
     if (shown.score === game.score && shown.lines === game.lines &&
-        shown.level === game.level && shown.best === best) {
-      return;                      // nothing changed; skip the repaint
-    }
-    shown.score = game.score;
-    shown.lines = game.lines;
-    shown.level = game.level;
-    shown.best = best;
+        shown.level === game.level && shown.best === best && shown.clock === clock) return;
 
-    scoreEl.textContent = game.score;
-    linesEl.textContent = game.lines;
-    levelEl.textContent = game.level;
-    bestEl.textContent = best;
+    shown.score = game.score; shown.lines = game.lines;
+    shown.level = game.level; shown.best = best; shown.clock = clock;
+
+    $('score').textContent = game.score;
+    $('lines').textContent = game.lines;
+    $('level').textContent = game.level;
+    $('time').textContent = clock;
+    $('best').textContent = best;
+
+    var linesLabel = game.mode === 'sprint' ? 'LINES LEFT' : 'LINES';
+    var linesValue = game.mode === 'sprint'
+      ? pad(game.linesRemaining(), 3) : pad(Math.min(game.lines, 999), 3);
 
     var c = statsCtx.canvas;
     statsCtx.clearRect(0, 0, c.width, c.height);
     var rows = [
       ['SCORE', pad(Math.min(game.score, 9999999), 7)],
-      ['LINES', pad(Math.min(game.lines, 999), 3)],
+      [linesLabel, linesValue],
       ['LEVEL', pad(Math.min(game.level, 99), 2)],
+      [game.mode === 'ultra' ? 'TIME LEFT' : 'TIME', clock],
       ['BEST', pad(Math.min(best, 9999999), 7)]
     ];
+    var label = theme ? theme.ui.inkSoft : '#7fa88f';
+    var value = theme ? theme.ui.ink : '#d6f2e0';
     for (var i = 0; i < rows.length; i++) {
       var y = 4 + i * 31;
-      A.drawText(statsCtx, rows[i][0], 4, y, 1, LABEL);
-      A.drawTextShadow(statsCtx, rows[i][1], 4, y + 10, 2, INK, 'rgba(0,0,0,0.18)');
+      A.drawText(statsCtx, rows[i][0], 4, y, 1, label);
+      A.drawTextShadow(statsCtx, rows[i][1], 4, y + 10, 2, value, 'rgba(0,0,0,0.7)');
     }
   }
 
   // ------------------------------------------------------------------ render
 
-  /* No opaque fill here: the well colour comes from .board-wrap in CSS and
-   * the mascot canvas sits between it and this one, so painting a background
-   * would bury the character. */
   function drawWell(w, h) {
-    boardCtx.strokeStyle = 'rgba(255,255,255,0.05)';
+    boardCtx.strokeStyle = 'rgba(255,255,255,0.045)';
     boardCtx.lineWidth = 1;
     for (var x = 1; x < COLS; x++) {
       boardCtx.beginPath();
@@ -1757,6 +2890,14 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
           var fade = Math.max(0, game.clearTimer / CLEAR_DELAY);
           boardCtx.fillStyle = 'rgba(255,255,255,' + (0.4 + 0.6 * fade) + ')';
           boardCtx.fillRect(gx * CELL, py, CELL, CELL);
+        } else if (type === 'G') {
+          // Boss garbage reads as dead stone, never as a usable gem.
+          boardCtx.fillStyle = '#3a3a44';
+          boardCtx.fillRect(gx * CELL, py, CELL, CELL);
+          boardCtx.fillStyle = 'rgba(255,255,255,0.06)';
+          boardCtx.fillRect(gx * CELL + 2, py + 2, CELL - 4, 3);
+          boardCtx.strokeStyle = 'rgba(0,0,0,0.6)';
+          boardCtx.strokeRect(gx * CELL + 0.5, py + 0.5, CELL - 1, CELL - 1);
         } else {
           A.drawBlock(boardCtx, gx * CELL, py, CELL, blockColor(type));
         }
@@ -1769,9 +2910,9 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
     trail.life -= dt;
     if (trail.life <= 0) { trail = null; return; }
 
-    var alpha = (trail.life / trail.ttl) * 0.28;
     var n = trail.cells.length;
-    boardCtx.globalAlpha = alpha;
+    boardCtx.globalAlpha = (trail.life / trail.ttl) * 0.3;
+    boardCtx.fillStyle = theme ? theme.ui.rune : '#ffffff';
     for (var c = 0; c < n; c++) {
       var top = -1, bottom = -1;
       for (var r = 0; r < n; r++) {
@@ -1780,67 +2921,84 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
         bottom = r;
       }
       if (top < 0) continue;
-      var x = (trail.x + c) * CELL;
-      var y1 = (trail.from + top - HIDDEN) * CELL;
+      var y1 = Math.max(0, (trail.from + top - HIDDEN) * CELL);
       var y2 = (trail.to + bottom - HIDDEN) * CELL + CELL;
-      boardCtx.fillStyle = '#ffffff';
-      boardCtx.fillRect(x + 4, Math.max(0, y1), CELL - 8, y2 - Math.max(0, y1));
+      boardCtx.fillRect((trail.x + c) * CELL + 4, y1, CELL - 8, y2 - y1);
     }
     boardCtx.globalAlpha = 1;
-  }
-
-  function drawGhost(piece, color) {
-    var drop = game.ghostOffset();
-    var n = piece.cells.length;
-    for (var r = 0; r < n; r++) {
-      for (var c = 0; c < n; c++) {
-        if (!piece.cells[r][c]) continue;
-        var cx = piece.x + c;
-        var cy = piece.y + r + drop - HIDDEN;
-        if (cy < 0) continue;
-        boardCtx.globalAlpha = 0.25;
-        boardCtx.fillStyle = color;
-        boardCtx.fillRect(cx * CELL + 3, cy * CELL + 3, CELL - 6, CELL - 6);
-        boardCtx.globalAlpha = 0.75;
-        boardCtx.strokeStyle = color;
-        boardCtx.lineWidth = 2;
-        boardCtx.strokeRect(cx * CELL + 2, cy * CELL + 2, CELL - 4, CELL - 4);
-        boardCtx.globalAlpha = 1;
-      }
-    }
   }
 
   function drawPiece() {
     var piece = game.piece;
     var color = blockColor(piece.type);
-    drawGhost(piece, color);
+    var drop = game.ghostOffset();
+    var n = piece.cells.length;
+    var r, c, cy;
+
+    for (r = 0; r < n; r++) {
+      for (c = 0; c < n; c++) {
+        if (!piece.cells[r][c]) continue;
+        cy = piece.y + r + drop - HIDDEN;
+        if (cy < 0) continue;
+        boardCtx.globalAlpha = 0.3;
+        boardCtx.fillStyle = color;
+        boardCtx.fillRect((piece.x + c) * CELL + 3, cy * CELL + 3, CELL - 6, CELL - 6);
+        boardCtx.globalAlpha = 0.9;
+        boardCtx.strokeStyle = color;
+        boardCtx.lineWidth = 2;
+        boardCtx.strokeRect((piece.x + c) * CELL + 2, cy * CELL + 2, CELL - 4, CELL - 4);
+        boardCtx.globalAlpha = 1;
+      }
+    }
 
     var squash = visual.squash;
-    var n = piece.cells.length;
-    for (var r = 0; r < n; r++) {
-      for (var c = 0; c < n; c++) {
+    for (r = 0; r < n; r++) {
+      for (c = 0; c < n; c++) {
         if (!piece.cells[r][c]) continue;
-        var cy = visual.y + r - HIDDEN;
+        cy = visual.y + r - HIDDEN;
         if (cy < -1) continue;
         var h = CELL * (1 - squash * 0.18);
-        A.drawBlock(boardCtx, (visual.x + c) * CELL, cy * CELL + (CELL - h),
-                    CELL, color);
-        void h;
+        A.drawBlock(boardCtx, (visual.x + c) * CELL, cy * CELL + (CELL - h), CELL, color);
       }
     }
   }
 
+  // Fog creeps down from the ceiling, hiding the top of the well.
+  function drawFog(w, h) {
+    var rows = game.fogRows();
+    if (!rows) return;
+    var depth = rows * CELL;
+    var g = boardCtx.createLinearGradient(0, 0, 0, depth);
+    g.addColorStop(0, 'rgba(190, 225, 245, 0.5)');
+    g.addColorStop(0.65, 'rgba(190, 225, 245, 0.28)');
+    g.addColorStop(1, 'rgba(190, 225, 245, 0)');
+    boardCtx.fillStyle = g;
+    boardCtx.fillRect(0, 0, w, depth);
+    void h;
+  }
+
+  // The incoming-garbage telegraph: a pulsing bar along the floor.
+  function drawWarning(w, h) {
+    var warn = game.garbageWarning();
+    if (!warn) return;
+    var pulse = 0.35 + 0.4 * Math.abs(Math.sin(warn / 120));
+    boardCtx.globalAlpha = pulse;
+    boardCtx.fillStyle = theme ? theme.ui.accent : '#ff5050';
+    boardCtx.fillRect(0, h - 4, w, 4);
+    boardCtx.globalAlpha = pulse * 0.35;
+    boardCtx.fillRect(0, h - CELL, w, CELL);
+    boardCtx.globalAlpha = 1;
+  }
+
   function drawMessage(w) {
-    var alpha = Math.min(1, game.messageTimer / 300);
-    boardCtx.globalAlpha = alpha;
+    boardCtx.globalAlpha = Math.min(1, game.messageTimer / 300);
     A.drawTextShadow(boardCtx, game.message, w / 2, 40, 2,
-                     '#ffe95c', '#c01d5a', 'center');
+                     theme ? theme.ui.rune : '#ffffff', 'rgba(0,0,0,0.85)', 'center');
     boardCtx.globalAlpha = 1;
   }
 
   function drawBoard(dt) {
-    var w = boardCanvas.width;
-    var h = boardCanvas.height;
+    var w = boardCanvas.width, h = boardCanvas.height;
     boardCtx.setTransform(1, 0, 0, 1, 0, 0);
     boardCtx.clearRect(0, 0, w, h);
     boardCtx.translate(Math.round(fx.shakeX), Math.round(fx.shakeY));
@@ -1850,6 +3008,13 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
     drawTrail(dt);
     if (game.piece && game.status !== 'over') drawPiece();
     fx.draw(boardCtx);
+    drawFog(w, h);
+    drawWarning(w, h);
+
+    if (game.surging()) {
+      boardCtx.fillStyle = 'rgba(255, 120, 40, 0.10)';
+      boardCtx.fillRect(0, 0, w, h);
+    }
     if (game.messageTimer > 0 && game.message) drawMessage(w);
     boardCtx.setTransform(1, 0, 0, 1, 0, 0);
   }
@@ -1881,61 +3046,67 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   }
 
   function drawPanels() {
+    var label = theme ? theme.ui.inkSoft : '#7fa88f';
     var nc = nextCtx.canvas;
     nextCtx.clearRect(0, 0, nc.width, nc.height);
-    A.drawText(nextCtx, 'NEXT', nc.width / 2, 4, 1, LABEL, 'center');
-    var top = 18;
+    A.drawText(nextCtx, 'NEXT', nc.width / 2, 4, 2, label, 'center');
+    var top = 24;
     var slot = (nc.height - top) / E.PREVIEW_COUNT;
     for (var i = 0; i < game.queue.length && i < E.PREVIEW_COUNT; i++) {
-      drawPreview(nextCtx, game.queue[i], nc.width / 2,
-                  top + slot * i + slot / 2, PREVIEW_CELL);
+      drawPreview(nextCtx, game.queue[i], nc.width / 2, top + slot * i + slot / 2, PREVIEW_CELL);
     }
 
     var hc = holdCtx.canvas;
     holdCtx.clearRect(0, 0, hc.width, hc.height);
-    A.drawText(holdCtx, 'HOLD', hc.width / 2, 4, 1, LABEL, 'center');
+    A.drawText(holdCtx, 'HOLD', hc.width / 2, 4, 2, label, 'center');
     if (game.hold) {
       holdCtx.globalAlpha = game.canHold ? 1 : 0.35;
-      drawPreview(holdCtx, game.hold, hc.width / 2, 18 + (hc.height - 18) / 2,
-                  PREVIEW_CELL);
+      drawPreview(holdCtx, game.hold, hc.width / 2, 24 + (hc.height - 24) / 2, PREVIEW_CELL);
       holdCtx.globalAlpha = 1;
     }
   }
 
   // -------------------------------------------------------------------- input
 
+  function restartRun() {
+    game.start();
+    fx.clear();
+    trail = null;
+    prevClearRows = null;
+    prevGarbage = 0;
+    pieceRef = null;
+    prevLevel = game.level;
+    theme = null;                     // force a fresh apply for the new run
+    applyTheme(T.bossForLevel(game.level), false);
+    syncOverlay();
+  }
+
   function press(action) {
     if (game.status === 'ready' || game.status === 'over') {
-      if (action === 'start' || action === 'restart') {
-        game.start();
-        fx.clear();
-        trail = null;
-        prevClearRows = null;
-        prevLevel = game.level;
-        pieceRef = null;
-        syncOverlay();
-      }
+      if (action === 'start' || action === 'restart') restartRun();
       return;
     }
     if (action === 'pause') { game.togglePause(); syncOverlay(); return; }
     if (action === 'restart') {
-      if (game.score > 0 && !window.confirm('Restart? This game will be lost.')) return;
-      game.start();
-      fx.clear();
-      trail = null;
-      pieceRef = null;
-      syncOverlay();
+      if (game.score > 0 && !window.confirm('Restart? This run will be lost.')) return;
+      restartRun();
       return;
     }
     if (game.status !== 'playing') return;
 
     switch (action) {
-      case 'left':      dasDir = -1; dasTimer = DAS; arrTimer = ARR; game.moveBy(-1, 0); break;
-      case 'right':     dasDir = 1;  dasTimer = DAS; arrTimer = ARR; game.moveBy(1, 0); break;
-      case 'soft':      game.softDrop(); break;
-      case 'rotate':    game.rotate(1); break;
-      case 'rotateCCW': game.rotate(-1); break;
-      case 'hold':      if (game.holdPiece()) pieceRef = null; break;
+      case 'left':
+        dasDir = -1; dasTimer = DAS; arrTimer = ARR;
+        if (game.moveBy(-1, 0)) sound.play('move');
+        break;
+      case 'right':
+        dasDir = 1; dasTimer = DAS; arrTimer = ARR;
+        if (game.moveBy(1, 0)) sound.play('move');
+        break;
+      case 'soft':      if (game.softDrop()) sound.play('softdrop'); break;
+      case 'rotate':    if (game.rotate(1)) sound.play('rotate'); break;
+      case 'rotateCCW': if (game.rotate(-1)) sound.play('rotate'); break;
+      case 'hold':      if (game.holdPiece()) { pieceRef = null; sound.play('hold'); } break;
       case 'hard':
         if (game.piece) {
           var distance = game.ghostOffset();
@@ -1964,6 +3135,7 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   document.addEventListener('keydown', function (e) {
     var action = KEYMAP[e.code];
     if (!action) return;
+    // Leave browser shortcuts alone; Ctrl on its own is still ours (rotate).
     var isCtrlKey = e.code === 'ControlLeft' || e.code === 'ControlRight';
     if ((e.ctrlKey || e.metaKey || e.altKey) && !isCtrlKey) return;
     e.preventDefault();
@@ -1973,7 +3145,6 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
     if (action === 'right') input.right = true;
     if (action === 'soft') game.softDropping = true;
     if (action === 'start' && game.status === 'playing') return;
-
     press(action);
   });
 
@@ -1991,7 +3162,7 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
     if (action === 'soft') game.softDropping = false;
   });
 
-  document.getElementById('touch-controls').addEventListener('pointerdown', function (e) {
+  $('touch-controls').addEventListener('pointerdown', function (e) {
     var btn = e.target.closest('button');
     if (!btn) return;
     e.preventDefault();
@@ -2010,16 +3181,71 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
     overlayBtn.blur();
   });
 
-  overlay.addEventListener('pointerdown', overlayAction);
+  /* pointerdown lands before click, so without this guard picking a mode or
+   * level would start the run out from under the button being pressed. */
+  overlay.addEventListener('pointerdown', function (e) {
+    if (e.target.closest('#overlay-options')) return;
+    overlayAction();
+  });
 
   pauseBtn.addEventListener('click', function () { press('pause'); pauseBtn.blur(); });
   restartBtn.addEventListener('click', function () { press('restart'); restartBtn.blur(); });
 
-  mascotBtn.addEventListener('click', function () {
-    mascotOn = !mascotOn;
-    mascotBtn.setAttribute('aria-pressed', String(mascotOn));
-    mascotBtn.textContent = 'Character: ' + (mascotOn ? 'On' : 'Off');
-    mascotBtn.blur();
+  function setToggle(btn, on, label) {
+    btn.setAttribute('aria-pressed', String(on));
+    btn.textContent = label + ': ' + (on ? 'On' : 'Off');
+    btn.blur();
+  }
+
+  bossBtn.addEventListener('click', function () {
+    bossOn = !bossOn;
+    setToggle(bossBtn, bossOn, 'Boss');
+  });
+
+  soundBtn.addEventListener('click', function () {
+    sound.toggleMute();
+    setToggle(soundBtn, !sound.muted, 'Sound');
+    if (!sound.muted) sound.play('rotate');
+  });
+
+  motionBtn.addEventListener('click', function () {
+    motionOn = !motionOn;
+    if (!motionOn) { fx.clear(); trail = null; }
+    setToggle(motionBtn, motionOn, 'Motion');
+  });
+
+  hazardBtn.addEventListener('click', function () {
+    game.setHazardsEnabled(!game.hazardsOn);
+    setToggle(hazardBtn, game.hazardsOn, 'Boss powers');
+  });
+
+  overlayOptions.addEventListener('click', function (e) {
+    var btn = e.target.closest('button');
+    if (!btn) return;
+    e.stopPropagation();
+
+    Array.prototype.forEach.call(btn.parentNode.querySelectorAll('button'), function (b) {
+      b.classList.toggle('on', b === btn);
+    });
+
+    if (btn.dataset.mode) {
+      game.setMode(btn.dataset.mode);
+      shown.clock = '';
+    } else if (btn.dataset.level) {
+      game.setStartLevel(parseInt(btn.dataset.level, 10));
+    }
+    game.reset();
+    prevLevel = game.level;
+    pieceRef = null;
+    theme = null;
+    applyTheme(T.bossForLevel(game.level), false);
+    if (btn.dataset.mode) showTitle();
+    sound.play('move');
+  });
+
+  // Coming back to a dead run because you changed tabs is miserable.
+  window.addEventListener('blur', function () {
+    if (game.status === 'playing') { game.togglePause(); syncOverlay(); }
   });
 
   function autoRepeat(dt) {
@@ -2033,6 +3259,47 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
     }
   }
 
+  // ------------------------------------------------------------------ layout
+
+  /* The layout is a fixed pixel size, so on a large monitor it would sit as a
+   * small island. Scale up to whatever room there is, snapping to 0.1 steps —
+   * every tenth keeps 30px cells on whole pixels, which matters for pixel
+   * art. Only ever scales up; shrinking would undercut the phone layout. */
+  var stage = $('stage');
+  var gameEl = $('game');
+  var touchEl = $('touch-controls');
+
+  function fitStage() {
+    gameEl.style.transform = 'none';
+    stage.style.width = '';
+    stage.style.height = '';
+
+    var w = gameEl.offsetWidth, h = gameEl.offsetHeight;
+    if (!w || !h) return;
+
+    var chrome = 32;
+    if (getComputedStyle(touchEl).display !== 'none') chrome += touchEl.offsetHeight + 14;
+
+    var scale = Math.min((window.innerWidth - 24) / w, (window.innerHeight - chrome) / h);
+    scale = Math.max(1, Math.min(scale, 3));
+    scale = Math.floor(scale * 10) / 10;
+
+    gameEl.style.transform = 'scale(' + scale + ')';
+    stage.style.width = Math.round(w * scale) + 'px';
+    stage.style.height = Math.round(h * scale) + 'px';
+  }
+
+  function fitForest() {
+    forestCanvas.width = Math.max(640, window.innerWidth);
+    forestCanvas.height = Math.max(480, window.innerHeight);
+    var t = theme;
+    forest.themeId = null;              // regenerate layers at the new size
+    if (t) forest.setTheme(t);
+  }
+
+  window.addEventListener('resize', function () { fitStage(); fitForest(); });
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', fitStage);
+
   // --------------------------------------------------------------------- loop
 
   function frame(now) {
@@ -2041,22 +3308,31 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 
     autoRepeat(dt);
     game.update(dt);
-    detectEvents();
+    detectEvents(dt);
     trackPiece(dt);
     updateFace(dt);
     fx.update(dt);
+    forest.update(dt);
 
     syncOverlay();
+    forest.draw();
     drawBoard(dt);
-    drawMascot();
+    drawBoss();
     drawPanels();
     drawStats();
     requestAnimationFrame(frame);
   }
 
+  setToggle(soundBtn, !sound.muted, 'Sound');
+  setToggle(motionBtn, motionOn, 'Motion');
+  setToggle(hazardBtn, game.hazardsOn, 'Boss powers');
+  fitForest();
+  applyTheme(T.bossForLevel(game.level), false);
   showTitle();
   resetVisual();
   drawStats();
+  fitStage();
+  requestAnimationFrame(fitStage);      // panels settle a frame later
   lastFrame = performance.now();
   requestAnimationFrame(frame);
 })();

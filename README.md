@@ -1,13 +1,14 @@
-# Tetris
+# Tetris — Deepwood
 
 A Tetris game in vanilla JavaScript — no build step, no dependencies.
 
 **To play:** open `index.html` in a browser. Or grab `tetris.html`, which is
 the whole game inlined into one file you can put anywhere and double-click.
 
-Everything is clickable — a **Play** button to start, **Pause** and **Restart**
-beside the board — so no keyboard chart is needed to get going. The controls
-are listed on the title screen, and restarting mid-game asks first.
+Everything is clickable — an **Enter** button to start, **Pause** and
+**Restart** beside the board — so no keyboard chart is needed to get going.
+The controls are listed on the title screen, and restarting mid-run asks
+first.
 
 ## Controls
 
@@ -42,35 +43,58 @@ Standard guideline behaviour rather than a rough approximation:
 - **T-spin detection** by the three-corner rule, including minis.
 - **Scoring** — the standard line table, T-spin bonuses, back-to-back at 1.5x,
   combos, soft/hard drop points, and a perfect-clear bonus.
-- **Levels** every ten lines, with gravity following the guideline curve.
+- **Levels** every **five** lines, with gravity following the guideline curve
+  — and because that curve bottoms out at level 13, the lock delay tightens
+  from 500ms toward 150ms across levels 13-20 so difficulty keeps climbing
+  instead of flatlining.
+- **Three modes** — Marathon, Sprint 40 (ranked by time) and Ultra 2:00 —
+  with a starting level of 1, 4, 7 or 10.
+- **Chiptune audio**, synthesised from oscillators rather than sound files, so
+  the game stays a single self-contained page.
 
-Best score is kept in `localStorage`.
+Scores are kept per mode in `localStorage`.
+
+Four toggles sit under the board: **Boss powers**, **Sound**, **Motion** and
+**Boss**. Motion honours your system's reduced-motion preference
+automatically, turning off shake, particles and easing.
 
 ## Look
 
-90s Japanese puzzle-game styling — a candy-bright page with thick bevelled
-panel chrome, chunky Super Famicom-style blocks, and arcade readouts drawn in
-a hand-authored 5x7 bitmap font.
+A dark mystical forest that deepens as you descend. Behind the playfield
+stands a **boss**, and every three levels a new one takes over — recolouring
+the entire game, shifting the woods, and bringing an ability of its own.
 
-Two mascots sit behind the playfield and react as you play: they grin on a
-line clear, cheer on a tetris or T-spin, panic when the stack gets high, and
-go cross-eyed on a game over. A rival character takes over from level 5. Both
-are authored in code as shape ops, rasterised at 48x96 and upscaled with
-smoothing off, so there are no image files to keep alongside the game. The
-character fades out above the play area so she never competes with the blocks
-— and **Character: On/Off** turns her off entirely.
+| Boss | Levels | Ability |
+| --- | --- | --- |
+| The Moss Warden | 1-3 | none — the woods are calm here |
+| The Hollow Witch | 4-6 | raises garbage rows from below |
+| The Ember Seer | 7-9 | surges gravity in bursts |
+| The Frostbound | 10+ | fogs the top of the well, and raises garbage |
 
-Line clears burst into coloured particles, hard drops land with a trail and a
-screen shake scaled to the drop, pieces ease between cells rather than
-snapping, and the background hue shifts as the level climbs.
+Hazards always telegraph before they land, and **Boss powers: On/Off** turns
+them off entirely if you would rather just stack.
+
+The bosses react as you play — they gloat when your stack climbs and recoil
+when you land a tetris. All four are authored in code as ordered shape ops,
+rasterised at 48x96 and upscaled with smoothing off, so there are no image
+files to keep alongside the game.
+
+Blocks are cut gems, the panels are dark bark with glowing rune edges, and
+the forest is generated procedurally from a seeded RNG — each boss's woods
+look the same every time you meet them, and different from everyone else's.
+Line clears burst into particles, hard drops land with a trail and a shake,
+and pieces ease between cells rather than snapping.
 
 ## Layout
 
 | File | Purpose |
 | --- | --- |
 | `engine.js` | The rules — grid, collision, rotation, scoring. No DOM. |
-| `sprites.js` | Block palette, 5x7 bitmap font, and the two mascot sprites. |
+| `theme.js` | The four bosses — palettes, forests and hazard configs. |
+| `sprites.js` | Block palette, 5x7 bitmap font, and the four boss sprites. |
+| `forest.js` | Seeded procedural parallax forest. |
 | `fx.js` | Particle pool, screen shake, motion easing. |
+| `sound.js` | WebAudio synth — every cue generated, no audio files. |
 | `tetris.js` | Canvas rendering, keyboard/touch input, animation loop. |
 | `engine.test.js`, `fx.test.js` | Tests for the rules and the effects. |
 | `index.html`, `style.css` | Page and styling. |
@@ -85,12 +109,15 @@ directly. It loads as a browser global (`TetrisEngine`) or a CommonJS module.
 node --test
 ```
 
-58 tests. 46 cover the rules — the bag randomiser, every rotation and kick
-path, line clears and collapse, the scoring table, T-spins, hold, lock delay,
-levels and game over — plus a fuzz run that checks random input never corrupts
-the board, and a bot that plays a full game to confirm clears and levelling
-work end to end. The other 12 cover the effects layer: particle pooling and
-expiry, gravity, shake capping and decay, and frame-rate independent easing.
+84 tests. 72 cover the rules — the bag randomiser, every rotation and kick
+path, line clears and collapse, the scoring table, T-spins, hold, the lock
+delay and its tightening curve, levelling pace, starting levels, the three
+modes, and every boss hazard (garbage cadence and its single gap, the stack
+being pushed up, top-out, the telegraph, surges, and the toggle) — plus a
+fuzz run that checks random input never corrupts the board, and a bot that
+plays a full game end to end. The other 12 cover the effects layer: particle
+pooling and expiry, gravity, shake capping and decay, and frame-rate
+independent easing.
 
 The rules tests never touch the renderer, so they stay a valid regression net
 across visual changes.

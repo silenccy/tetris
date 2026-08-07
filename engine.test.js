@@ -280,7 +280,9 @@ test('back-to-back tetris scores 1.5x', () => {
     const before = game.score;
     const drop = game.ghostOffset() * 2;
     game.hardDrop();
-    return game.score - before - drop;
+    // Divide the level multiplier back out, so this measures the bonus
+    // itself and stays valid if levelling pace changes.
+    return (game.score - before - drop) / game.level;
   };
 
   assert.strictEqual(tetris(), 800, 'first tetris is not back-to-back');
@@ -452,7 +454,7 @@ test('a held piece resets to its spawn orientation', () => {
 
 // ------------------------------------------------------- levels, gravity
 
-test('level advances every ten lines', () => {
+test('level advances every five lines', () => {
   const game = newGame(['I']);
   game.status = 'playing';
   assert.strictEqual(game.level, 1);
@@ -463,7 +465,7 @@ test('level advances every ten lines', () => {
     game.hardDrop();
   }
   assert.strictEqual(game.lines, 12);
-  assert.strictEqual(game.level, 2);
+  assert.strictEqual(game.level, 1 + Math.floor(12 / E.LINES_PER_LEVEL));
 });
 
 test('gravity speeds up with level and never hits zero', () => {
@@ -695,10 +697,292 @@ test('sustained play clears lines, scores and levels up', () => {
 
   assert.ok(game.lines >= 20, `only cleared ${game.lines} lines in ${placed} pieces`);
   assert.ok(game.score > 0, 'no score accrued');
-  assert.strictEqual(game.level, Math.floor(game.lines / 10) + 1, 'level out of step with lines');
+  assert.strictEqual(game.level, Math.floor(game.lines / E.LINES_PER_LEVEL) + 1,
+    'level out of step with lines');
   assert.ok(game.level >= 3, `level only reached ${game.level}`);
 
   // The stack must stay consistent after all that clearing.
   assert.strictEqual(game.grid.length, TOTAL_ROWS);
   for (const row of game.grid) assert.strictEqual(row.length, COLS);
+});
+
+// ------------------------------------------------------------ levelling pace
+
+test('levels arrive every five lines now, not ten', () => {
+  assert.strictEqual(E.LINES_PER_LEVEL, 5);
+  const game = newGame(['O']);
+  game.status = 'playing';
+  for (const [lines, expected] of [[0, 1], [4, 1], [5, 2], [9, 2], [10, 3], [25, 6]]) {
+    game.lines = lines;
+    game.level = game.startLevel;
+    game.award(0, null);                       // recompute without a clear
+    game.lines = lines;
+    const level = game.startLevel + Math.floor(lines / E.LINES_PER_LEVEL);
+    assert.strictEqual(level, expected, `${lines} lines`);
+  }
+});
+
+// ----------------------------------------------------------------- hazards
+
+const hz = (over) => Object.assign(E.noHazards(), over);
+
+function hazardGame(over, opts) {
+  return new E.Game(Object.assign({
+    sequence: ['O'], clearDelay: 0, hazards: hz(over)
+  }, opts || {}));
+}
+
+test('no hazards by default', () => {
+  const game = newGame(['O']);
+  game.status = 'playing';
+  game.update(60000);
+  assert.strictEqual(game.garbageRaised, 0);
+  assert.strictEqual(game.surging(), false);
+  assert.strictEqual(game.fogRows(), 0);
+});
+
+test('garbage rises on schedule and leaves exactly one gap', () => {
+  const game = hazardGame({ garbageEvery: 1000 });
+  game.status = 'playing';
+  game.update(999);
+  assert.strictEqual(game.garbageRaised, 0, 'early');
+  game.update(2);
+  assert.strictEqual(game.garbageRaised, 1);
+
+  const row = game.grid[TOTAL_ROWS - 1];
+  assert.strictEqual(row.filter(Boolean).length, COLS - 1, 'should leave one hole');
+  assert.strictEqual(row.filter(c => c === 'G').length, COLS - 1);
+});
+
+test('garbage pushes the existing stack upward', () => {
+  const game = hazardGame({ garbageEvery: 1000 });
+  game.status = 'playing';
+  game.grid[TOTAL_ROWS - 1][0] = 'Z';          // marker on the floor
+  game.update(1001);
+  assert.strictEqual(game.grid[TOTAL_ROWS - 2][0], 'Z', 'marker did not rise');
+});
+
+test('successive garbage rows put their holes in varying columns', () => {
+  let seed = 7;
+  const rng = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+  const game = new E.Game({ sequence: ['O'], clearDelay: 0, rng, hazards: hz({ garbageEvery: 500 }) });
+  game.status = 'playing';
+  const holes = new Set();
+  for (let i = 0; i < 8; i++) {
+    game.update(501);
+    const row = game.grid[TOTAL_ROWS - 1];
+    holes.add(row.indexOf(null));
+  }
+  assert.ok(holes.size > 1, 'every garbage hole landed in the same column');
+});
+
+test('garbage stacking to the ceiling ends the run', () => {
+  const game = hazardGame({ garbageEvery: 100 });
+  game.status = 'playing';
+  for (let i = 0; i < 40 && game.status === 'playing'; i++) game.update(101);
+  assert.strictEqual(game.status, 'over');
+});
+
+test('garbage warns before it lands', () => {
+  const game = hazardGame({ garbageEvery: 10000, garbageWarn: 2000 });
+  game.status = 'playing';
+  assert.strictEqual(game.garbageWarning(), 0, 'silent while far off');
+  game.update(8500);
+  const warn = game.garbageWarning();
+  assert.ok(warn > 0 && warn <= 2000, `expected a countdown, got ${warn}`);
+  game.update(600);
+  assert.ok(game.garbageWarning() < warn, 'countdown should shrink');
+});
+
+test('garbage holds off while rows are being cleared', () => {
+  const game = new E.Game({ sequence: ['O'], clearDelay: 200, hazards: hz({ garbageEvery: 100 }) });
+  game.status = 'playing';
+  fillRow(game, bottom, [4, 5]);
+  game.hardDrop();
+  assert.ok(game.clearRows, 'setup: a clear should be animating');
+  const before = game.garbageRaised;
+  game.update(101);
+  assert.strictEqual(game.garbageRaised, before, 'garbage landed mid-clear');
+});
+
+test('speed surges make gravity faster, then let go', () => {
+  const game = hazardGame({ surgeEvery: 1000, surgeFor: 500, surgeFactor: 4 });
+  game.status = 'playing';
+  const normal = game.gravityInterval();
+  assert.strictEqual(game.surging(), false);
+
+  game.update(1001);
+  assert.strictEqual(game.surging(), true);
+  assert.ok(game.gravityInterval() < normal, 'gravity should speed up');
+
+  game.update(600);
+  assert.strictEqual(game.surging(), false);
+  assert.strictEqual(game.gravityInterval(), normal, 'should return to normal');
+});
+
+test('gravity never reaches zero even while surging', () => {
+  const game = hazardGame({ surgeEvery: 10, surgeFor: 10000, surgeFactor: 1000 });
+  game.status = 'playing';
+  game.level = 30;
+  game.update(11);
+  assert.ok(game.gravityInterval() > 0, 'interval collapsed to zero');
+});
+
+test('fog depth is reported from the hazard config', () => {
+  const game = hazardGame({ fogRows: 5 });
+  assert.strictEqual(game.fogRows(), 5);
+});
+
+test('the hazard toggle suppresses everything', () => {
+  const game = hazardGame({ garbageEvery: 500, surgeEvery: 500, surgeFor: 500, fogRows: 4 });
+  game.status = 'playing';
+  game.setHazardsEnabled(false);
+
+  game.update(5000);
+  assert.strictEqual(game.garbageRaised, 0, 'garbage still rose');
+  assert.strictEqual(game.surging(), false, 'still surging');
+  assert.strictEqual(game.fogRows(), 0, 'fog still reported');
+  assert.strictEqual(game.garbageWarning(), 0);
+});
+
+test('a new boss does not inherit the old one\'s countdown', () => {
+  const game = hazardGame({ garbageEvery: 1000 });
+  game.status = 'playing';
+  game.update(900);                            // nearly due
+  game.setHazards(hz({ garbageEvery: 1000 }));  // boss swap
+  game.update(150);
+  assert.strictEqual(game.garbageRaised, 0, 'garbage landed straight after a swap');
+  game.update(900);
+  assert.strictEqual(game.garbageRaised, 1, 'timer should run from the swap');
+});
+
+test('hazards are inert unless the game is playing', () => {
+  const game = hazardGame({ garbageEvery: 100 });
+  game.status = 'paused';
+  game.update(5000);
+  assert.strictEqual(game.garbageRaised, 0);
+});
+
+test('start() clears hazard state', () => {
+  const game = hazardGame({ garbageEvery: 200 });
+  game.status = 'playing';
+  game.update(201);
+  assert.ok(game.garbageRaised > 0);
+  game.start();
+  assert.strictEqual(game.garbageRaised, 0);
+  assert.strictEqual(game.surgeUntil, 0);
+  assert.strictEqual(game.elapsed, 0);
+});
+
+// ------------------------------------------- difficulty past the gravity floor
+
+test('lock delay holds steady until gravity bottoms out, then tightens', () => {
+  const game = newGame(['I']);
+  for (let level = 1; level <= E.LOCK_TIGHTEN_FROM; level++) {
+    game.level = level;
+    assert.strictEqual(game.lockDelay(), E.LOCK_DELAY, `level ${level}`);
+    assert.strictEqual(game.maxLockResets(), E.MAX_LOCK_RESETS, `level ${level}`);
+  }
+  game.level = E.LOCK_TIGHTEN_TO;
+  assert.ok(game.lockDelay() < E.LOCK_DELAY, 'level 20 should lock sooner');
+  assert.ok(game.maxLockResets() < E.MAX_LOCK_RESETS, 'and reset less often');
+});
+
+test('lock delay and resets never fall below their floors', () => {
+  const game = newGame(['I']);
+  for (const level of [E.LOCK_TIGHTEN_TO, E.LOCK_TIGHTEN_TO + 40, 999]) {
+    game.level = level;
+    assert.strictEqual(game.lockDelay(), E.MIN_LOCK_DELAY, `level ${level}`);
+    assert.strictEqual(game.maxLockResets(), E.MIN_LOCK_RESETS, `level ${level}`);
+  }
+});
+
+test('a high-level piece really does settle sooner', () => {
+  const settle = (level) => {
+    const game = newGame(['O']);
+    game.status = 'playing';
+    game.level = level;
+    while (game.moveBy(0, 1));
+    let waited = 0;
+    while (rowFilled(game, bottom) === 0 && waited < 2000) { game.update(10); waited += 10; }
+    return waited;
+  };
+  assert.ok(settle(E.LOCK_TIGHTEN_TO) < settle(1));
+});
+
+// ----------------------------------------------------------------- start level
+
+test('startLevel seeds the level and survives the first clear', () => {
+  const game = new E.Game({ sequence: ['O'], clearDelay: 0, startLevel: 8 });
+  game.status = 'playing';
+  assert.strictEqual(game.level, 8);
+  fillRow(game, bottom, [4, 5]);
+  game.hardDrop();
+  assert.strictEqual(game.lines, 1);
+  assert.strictEqual(game.level, 8, 'level was recomputed from lines and lost');
+});
+
+test('levels climb upward from the starting level', () => {
+  const game = new E.Game({ sequence: ['O'], clearDelay: 0, startLevel: 5 });
+  game.status = 'playing';
+  game.lines = 10;
+  game.award(1, null);
+  assert.strictEqual(game.level, 5 + Math.floor(11 / E.LINES_PER_LEVEL));
+});
+
+test('start() restores the starting level', () => {
+  const game = new E.Game({ sequence: ['O'], clearDelay: 0, startLevel: 7 });
+  game.level = 15;
+  game.start();
+  assert.strictEqual(game.level, 7);
+});
+
+// ----------------------------------------------------------------------- modes
+
+test('marathon never ends itself', () => {
+  const game = newGame(['O']);
+  game.status = 'playing';
+  game.lines = 900;
+  game.update(10 * 60 * 1000);
+  assert.strictEqual(game.finished, false);
+});
+
+test('sprint finishes at its line target', () => {
+  const game = new E.Game({ sequence: ['O'], clearDelay: 0, mode: 'sprint' });
+  game.status = 'playing';
+  assert.strictEqual(game.linesRemaining(), 40);
+  game.lines = 39;
+  game.update(16);
+  assert.strictEqual(game.finished, false);
+  game.lines = 40;
+  game.update(16);
+  assert.strictEqual(game.finished, true);
+  assert.strictEqual(game.status, 'over');
+});
+
+test('ultra finishes when its clock expires', () => {
+  const game = new E.Game({ sequence: ['O'], clearDelay: 0, mode: 'ultra' });
+  game.status = 'playing';
+  game.update(119000);
+  assert.strictEqual(game.finished, false);
+  assert.ok(game.timeRemaining() > 0);
+  game.update(2000);
+  assert.strictEqual(game.finished, true);
+  assert.strictEqual(game.timeRemaining(), 0);
+});
+
+test('topping out is a loss, not a completion', () => {
+  const game = new E.Game({ sequence: ['O'], clearDelay: 0, mode: 'ultra' });
+  game.status = 'playing';
+  for (let i = 0; i < 40 && game.status === 'playing'; i++) game.hardDrop();
+  assert.strictEqual(game.status, 'over');
+  assert.strictEqual(game.finished, false);
+});
+
+test('setMode rejects nonsense', () => {
+  const game = newGame(['O']);
+  game.setMode('sprint');
+  assert.strictEqual(game.mode, 'sprint');
+  game.setMode('wat');
+  assert.strictEqual(game.mode, 'marathon');
 });

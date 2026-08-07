@@ -7,17 +7,17 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  // Brighter than the engine's defaults — a candy arcade palette. These are
-  // presentation values, so they live here rather than in the rules engine.
+  /* Live block palette. Presentation only, so it lives here rather than in
+   * the rules engine — and it is replaced wholesale whenever a boss takes
+   * over, via setBlockColors(). */
   var BLOCK_COLORS = {
-    I: '#2ce8f5',
-    J: '#3b5bff',
-    L: '#ff9a1f',
-    O: '#ffd93d',
-    S: '#3ddc84',
-    T: '#d94dff',
-    Z: '#ff4757'
+    I: '#5fe3c0', J: '#5a7fe0', L: '#e0a33f',
+    O: '#e8d75f', S: '#6fd45f', T: '#b16fe0', Z: '#e05f7a'
   };
+
+  function setBlockColors(colors) {
+    for (var k in colors) if (colors.hasOwnProperty(k)) BLOCK_COLORS[k] = colors[k];
+  }
 
   function channels(hex) {
     var n = parseInt(hex.slice(1), 16);
@@ -35,37 +35,58 @@
     return 'rgb(' + c[0] + ',' + c[1] + ',' + c[2] + ')';
   }
 
-  /* The classic Super Famicom puzzle block: a saturated core, a bright bevel
-   * along the top and left, a dark bevel along the bottom and right, and a
-   * hard black outline holding it all together. */
+  /* A cut gem rather than a flat tile: dark facets at the edges, a lit core,
+   * and a bright rim so pieces glow against the forest behind them. */
   function drawBlock(ctx, px, py, size, color, alpha) {
-    var bevel = Math.max(2, Math.round(size * 0.16));
+    var bevel = Math.max(2, Math.round(size * 0.18));
     ctx.globalAlpha = alpha === undefined ? 1 : alpha;
 
-    ctx.fillStyle = shade(color, -0.55);
+    ctx.fillStyle = shade(color, -0.7);
     ctx.fillRect(px, py, size, size);
 
-    ctx.fillStyle = color;
+    ctx.fillStyle = shade(color, -0.3);
     ctx.fillRect(px + 1, py + 1, size - 2, size - 2);
 
-    ctx.fillStyle = shade(color, 0.55);
-    ctx.fillRect(px + 1, py + 1, size - 2, bevel);
-    ctx.fillRect(px + 1, py + 1, bevel, size - 2);
+    // Facets: lit from the top-left, shadowed bottom-right.
+    ctx.fillStyle = shade(color, 0.45);
+    ctx.beginPath();
+    ctx.moveTo(px + 1, py + 1);
+    ctx.lineTo(px + size - 1, py + 1);
+    ctx.lineTo(px + size - 1 - bevel, py + 1 + bevel);
+    ctx.lineTo(px + 1 + bevel, py + 1 + bevel);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(px + 1, py + 1);
+    ctx.lineTo(px + 1 + bevel, py + 1 + bevel);
+    ctx.lineTo(px + 1 + bevel, py + size - 1 - bevel);
+    ctx.lineTo(px + 1, py + size - 1);
+    ctx.closePath();
+    ctx.fill();
 
-    ctx.fillStyle = shade(color, -0.35);
-    ctx.fillRect(px + 1, py + size - 1 - bevel, size - 2, bevel);
-    ctx.fillRect(px + size - 1 - bevel, py + 1, bevel, size - 2);
+    ctx.fillStyle = shade(color, -0.5);
+    ctx.beginPath();
+    ctx.moveTo(px + size - 1, py + size - 1);
+    ctx.lineTo(px + 1, py + size - 1);
+    ctx.lineTo(px + 1 + bevel, py + size - 1 - bevel);
+    ctx.lineTo(px + size - 1 - bevel, py + size - 1 - bevel);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(px + size - 1, py + size - 1);
+    ctx.lineTo(px + size - 1 - bevel, py + size - 1 - bevel);
+    ctx.lineTo(px + size - 1 - bevel, py + 1 + bevel);
+    ctx.lineTo(px + size - 1, py + 1);
+    ctx.closePath();
+    ctx.fill();
 
-    // Inner core, kept clear of both bevels so the block still reads flat.
+    // Lit core plus a glint, which is what sells it as a gem.
     ctx.fillStyle = color;
     ctx.fillRect(px + 1 + bevel, py + 1 + bevel,
                  size - 2 - bevel * 2, size - 2 - bevel * 2);
-
-    // A single highlight pip in the top-left, the way the era's tiles did it.
-    ctx.fillStyle = shade(color, 0.85);
-    ctx.fillRect(px + 1 + bevel, py + 1 + bevel,
-                 Math.max(1, Math.round(size * 0.1)),
-                 Math.max(1, Math.round(size * 0.1)));
+    ctx.fillStyle = shade(color, 0.9);
+    var pip = Math.max(1, Math.round(size * 0.13));
+    ctx.fillRect(px + 1 + bevel + 1, py + 1 + bevel + 1, pip, pip);
 
     ctx.globalAlpha = 1;
   }
@@ -190,58 +211,63 @@
     }
   }
 
-  var SKIN = '#ffe0c8', SKIN_S = '#f0cbb0';
+  var SKIN = '#e8d3bd', SKIN_S = '#cdb59e';
 
-  // Character A — cheerful, twin-tailed, pink.
-  var MIKA = {
+  // Boss 1 — the Moss Warden. Antlers, leaf mantle, calm.
+  var MOSS = {
     width: 48,
     height: 96,
     body: [
-      { e: [24, 27, 16, 19], c: '#e26aa5' },
-      // Twin tails sweep out and down; earlier versions sat too low and
-      // read as drooping ears.
-      { p: [[14, 20], [4, 25], [1, 41], [8, 46], [11, 33], [16, 26]], c: '#e26aa5' },
-      { p: [[34, 20], [44, 25], [47, 41], [40, 46], [37, 33], [32, 26]], c: '#e26aa5' },
-      { p: [[13, 23], [7, 27], [5, 39], [9, 42], [12, 32]], c: '#ff9ec4' },
-      { p: [[35, 23], [41, 27], [43, 39], [39, 42], [36, 32]], c: '#ff9ec4' },
+      // Antlers, branching up and out from behind the head.
+      { p: [[16, 18], [10, 6], [7, 7], [13, 20]], c: '#6b5334' },
+      { p: [[11, 11], [5, 8], [4, 11], [11, 14]], c: '#6b5334' },
+      { p: [[32, 18], [38, 6], [41, 7], [35, 20]], c: '#6b5334' },
+      { p: [[37, 11], [43, 8], [44, 11], [37, 14]], c: '#6b5334' },
+      // Hair as a mossy fall.
+      { e: [24, 27, 16, 19], c: '#2f5f3a' },
+      { p: [[13, 23], [6, 30], [5, 48], [12, 52], [15, 34]], c: '#2f5f3a' },
+      { p: [[35, 23], [42, 30], [43, 48], [36, 52], [33, 34]], c: '#2f5f3a' },
+      { p: [[13, 25], [8, 31], [8, 45], [12, 47], [14, 34]], c: '#3f7a48' },
+      { p: [[35, 25], [40, 31], [40, 45], [36, 47], [34, 34]], c: '#3f7a48' },
       { e: [24, 30, 12.5, 13.5], c: SKIN },
-      // Side locks stop short of the eyes, which sit at x=18 and x=30.
-      { e: [11, 30, 3.5, 9], c: '#e26aa5' },
-      { e: [37, 30, 3.5, 9], c: '#e26aa5' },
-      { e: [24, 19, 13, 8], c: '#ff9ec4' },
-      { e: [19, 16, 5, 3], c: '#ffd0e4' },
-      { p: [[23, 9], [27, 6], [28, 11], [25, 12]], c: '#ff9ec4' },
+      { e: [11, 30, 3.5, 9], c: '#2f5f3a' },
+      { e: [37, 30, 3.5, 9], c: '#2f5f3a' },
+      { e: [24, 19, 13, 8], c: '#3f7a48' },
+      { e: [19, 16, 5, 3], c: '#57975c' },
+      // Leaf crown.
+      { p: [[24, 8], [20, 13], [24, 14], [28, 13]], c: '#7fbf5a' },
       { r: [21, 42, 6, 5], c: SKIN_S },
-      { p: [[15, 46], [33, 46], [38, 73], [10, 73]], c: '#ff4d94' },
-      { r: [18, 44, 12, 4], c: '#ffffff' },
-      { e: [12, 54, 5, 10], c: '#ff4d94' },
-      { e: [36, 54, 5, 10], c: '#ff4d94' },
+      // Leaf mantle over a bark robe.
+      { p: [[15, 46], [33, 46], [38, 73], [10, 73]], c: '#3a5a34' },
+      { p: [[13, 45], [24, 44], [35, 45], [30, 58], [24, 62], [18, 58]], c: '#5f9a49' },
+      { e: [12, 54, 5, 10], c: '#3a5a34' },
+      { e: [36, 54, 5, 10], c: '#3a5a34' },
       { e: [11, 64, 4, 4], c: SKIN },
       { e: [37, 64, 4, 4], c: SKIN },
-      { p: [[10, 70], [38, 70], [43, 84], [5, 84]], c: '#ffd93d' },
-      { r: [5, 81, 38, 3], c: '#ffffff' },
-      { r: [17, 84, 6, 9], c: SKIN },
-      { r: [25, 84, 6, 9], c: SKIN },
-      { r: [15, 92, 9, 4], c: '#5a3fd0' },
-      { r: [24, 92, 9, 4], c: '#5a3fd0' }
+      { p: [[10, 70], [38, 70], [43, 84], [5, 84]], c: '#4a3a24' },
+      { r: [5, 81, 38, 3], c: '#7fbf5a' },
+      { r: [17, 84, 6, 9], c: SKIN_S },
+      { r: [25, 84, 6, 9], c: SKIN_S },
+      { r: [15, 92, 9, 4], c: '#2a2416' },
+      { r: [24, 92, 9, 4], c: '#2a2416' }
     ],
     faces: {
       idle: [
         { e: [18, 30, 3.2, 4], c: '#ffffff' },
         { e: [30, 30, 3.2, 4], c: '#ffffff' },
-        { e: [18, 31, 2.2, 2.8], c: '#7a3fd0' },
-        { e: [30, 31, 2.2, 2.8], c: '#7a3fd0' },
+        { e: [18, 31, 2.2, 2.8], c: '#5fbf5a' },
+        { e: [30, 31, 2.2, 2.8], c: '#5fbf5a' },
         { r: [16, 28, 2, 2], c: '#ffffff' },
         { r: [28, 28, 2, 2], c: '#ffffff' },
-        { e: [13, 35, 3, 2], c: '#ff8fb0' },
-        { e: [35, 35, 3, 2], c: '#ff8fb0' },
+        { e: [13, 35, 3, 2], c: '#c08a6a' },
+        { e: [35, 35, 3, 2], c: '#c08a6a' },
         { e: [24, 37, 2, 1.4], c: '#a02b56' }
       ],
       happy: [
         { e: [18, 30, 3.2, 3.6], c: '#ffffff' },
         { e: [30, 30, 3.2, 3.6], c: '#ffffff' },
-        { e: [18, 31, 2.4, 2.6], c: '#7a3fd0' },
-        { e: [30, 31, 2.4, 2.6], c: '#7a3fd0' },
+        { e: [18, 31, 2.4, 2.6], c: '#5fbf5a' },
+        { e: [30, 31, 2.4, 2.6], c: '#5fbf5a' },
         { r: [16, 28, 2, 2], c: '#ffffff' },
         { r: [28, 28, 2, 2], c: '#ffffff' },
         { e: [13, 35, 3.4, 2.2], c: '#ff7aa2' },
@@ -279,34 +305,37 @@
     }
   };
 
-  // Character B — the rival who takes over from level 5. Cool, long-haired,
-  // deliberately a different silhouette so the swap reads at a glance.
-  var REI = {
+  // Boss 2 — the Hollow Witch. Horned hood, long violet fall.
+  var WITCH = {
     width: 48,
     height: 96,
     body: [
-      { e: [24, 28, 18, 21], c: '#4a3fa8' },
-      // Tapered fall rather than a full-width slab, so the figure reads.
-      { p: [[7, 30], [41, 30], [38, 72], [32, 77], [16, 77], [10, 72]], c: '#4a3fa8' },
-      { p: [[9, 33], [14, 33], [13, 70], [10, 68]], c: '#7a6ce0' },
-      { p: [[34, 33], [39, 33], [38, 68], [35, 70]], c: '#7a6ce0' },
+      // Curled horns rising from the hood.
+      { p: [[14, 14], [8, 4], [4, 6], [7, 12], [11, 17]], c: '#6b4a8c' },
+      { p: [[34, 14], [40, 4], [44, 6], [41, 12], [37, 17]], c: '#6b4a8c' },
+      { e: [24, 28, 18, 21], c: '#3a2a5e' },
+      { p: [[7, 30], [41, 30], [38, 72], [32, 77], [16, 77], [10, 72]], c: '#3a2a5e' },
+      { p: [[9, 33], [14, 33], [13, 70], [10, 68]], c: '#7a5cc0' },
+      { p: [[34, 33], [39, 33], [38, 68], [35, 70]], c: '#7a5cc0' },
       { e: [24, 29, 12.5, 14], c: SKIN },
-      { e: [24, 16, 13.5, 9], c: '#4a3fa8' },
-      { r: [11, 13, 26, 8], c: '#4a3fa8' },
-      { p: [[11, 20], [37, 20], [35, 25], [13, 25]], c: '#4a3fa8' },
-      { r: [17, 11, 5, 4], c: '#9d8cff' },
+      { e: [24, 16, 13.5, 9], c: '#3a2a5e' },
+      { r: [11, 13, 26, 8], c: '#3a2a5e' },
+      { p: [[11, 20], [37, 20], [35, 25], [13, 25]], c: '#3a2a5e' },
+      { r: [17, 11, 5, 4], c: '#a97fd8' },
       { r: [21, 42, 6, 5], c: SKIN_S },
-      { p: [[14, 46], [34, 46], [39, 79], [9, 79]], c: '#2b3fa0' },
-      { p: [[19, 45], [29, 45], [24, 62]], c: '#7fe3f0' },
-      { e: [11, 56, 5, 12], c: '#2b3fa0' },
-      { e: [37, 56, 5, 12], c: '#2b3fa0' },
+      { p: [[14, 46], [34, 46], [39, 79], [9, 79]], c: '#2a1c44' },
+      { p: [[19, 45], [29, 45], [24, 62]], c: '#c98fff' },
+      { e: [11, 56, 5, 12], c: '#2a1c44' },
+      { e: [37, 56, 5, 12], c: '#2a1c44' },
       { e: [10, 67, 4, 4], c: SKIN },
       { e: [38, 67, 4, 4], c: SKIN },
-      { r: [12, 67, 24, 4], c: '#ffd93d' },
-      { r: [17, 79, 6, 12], c: '#3a3060' },
-      { r: [25, 79, 6, 12], c: '#3a3060' },
-      { r: [15, 90, 9, 6], c: '#1a1636' },
-      { r: [24, 90, 9, 6], c: '#1a1636' }
+      // A rune amulet at the belt.
+      { r: [12, 67, 24, 4], c: '#6b4a8c' },
+      { e: [24, 69, 3.5, 3.5], c: '#e0b0ff' },
+      { r: [17, 79, 6, 12], c: '#241a3a' },
+      { r: [25, 79, 6, 12], c: '#241a3a' },
+      { r: [15, 90, 9, 6], c: '#140e22' },
+      { r: [24, 90, 9, 6], c: '#140e22' }
     ],
     faces: {
       idle: [
@@ -359,8 +388,157 @@
     }
   };
 
-  var CHARACTERS = { mika: MIKA, rei: REI };
-  var CHARACTER_ORDER = ['mika', 'rei'];
+  // Boss 3 — the Ember Seer. Blindfolded, crowned in flame.
+  var EMBER = {
+    width: 48,
+    height: 96,
+    body: [
+      // Flame crown licking upward behind the head.
+      { p: [[24, 2], [19, 14], [24, 11], [29, 14]], c: '#ff8a2f' },
+      { p: [[14, 8], [11, 20], [16, 16]], c: '#e05a1f' },
+      { p: [[34, 8], [37, 20], [32, 16]], c: '#e05a1f' },
+      { p: [[24, 6], [21, 14], [24, 12], [27, 14]], c: '#ffd45f' },
+      // Wild, upswept hair.
+      { e: [24, 27, 17, 19], c: '#7a2a14' },
+      { p: [[10, 26], [3, 40], [8, 50], [14, 36]], c: '#7a2a14' },
+      { p: [[38, 26], [45, 40], [40, 50], [34, 36]], c: '#7a2a14' },
+      { p: [[11, 28], [6, 39], [10, 46], [14, 35]], c: '#a8401c' },
+      { p: [[37, 28], [42, 39], [38, 46], [34, 35]], c: '#a8401c' },
+      { e: [24, 30, 12.5, 13.5], c: SKIN },
+      { e: [24, 19, 13, 8], c: '#a8401c' },
+      { r: [21, 42, 6, 5], c: SKIN_S },
+      // Ragged seer's robe with a glowing sash.
+      { p: [[15, 46], [33, 46], [40, 75], [8, 75]], c: '#6b2416' },
+      { p: [[16, 45], [32, 45], [28, 57], [20, 57]], c: '#c0491f' },
+      { e: [12, 55, 5, 11], c: '#6b2416' },
+      { e: [36, 55, 5, 11], c: '#6b2416' },
+      { e: [11, 65, 4, 4], c: SKIN },
+      { e: [37, 65, 4, 4], c: SKIN },
+      { r: [11, 63, 26, 3], c: '#ff9a3f' },
+      { p: [[8, 72], [40, 72], [44, 86], [4, 86]], c: '#4a1a10' },
+      { p: [[10, 74], [38, 74], [40, 82], [8, 82]], c: '#8a3218' },
+      { r: [17, 86, 6, 7], c: SKIN_S },
+      { r: [25, 86, 6, 7], c: SKIN_S },
+      { r: [15, 92, 9, 4], c: '#2a1008' },
+      { r: [24, 92, 9, 4], c: '#2a1008' }
+    ],
+    faces: {
+      // Blindfolded, so the "eyes" are a band with a rune where sight was.
+      idle: [
+        { r: [11, 27, 26, 6], c: '#3a1408' },
+        { e: [24, 30, 2, 2.4], c: '#ffb04f' },
+        { r: [22, 37, 4, 1.4], c: '#8a2a2a' }
+      ],
+      happy: [
+        { r: [11, 27, 26, 6], c: '#3a1408' },
+        { e: [24, 30, 2.6, 3], c: '#ffd45f' },
+        { p: [[21, 37], [27, 37], [24, 40]], c: '#8a2a2a' }
+      ],
+      cheer: [
+        { r: [11, 26, 26, 7], c: '#3a1408' },
+        { e: [24, 30, 3.4, 3.6], c: '#fff0a0' },
+        { e: [16, 30, 1.6, 1.6], c: '#ffb04f' },
+        { e: [32, 30, 1.6, 1.6], c: '#ffb04f' },
+        { e: [24, 38, 3.6, 2.8], c: '#8a2a2a' }
+      ],
+      panic: [
+        { r: [11, 27, 26, 6], c: '#3a1408' },
+        { e: [24, 30, 1.2, 1.4], c: '#ff6a2f' },
+        { e: [24, 38, 1.8, 2.2], c: '#8a2a2a' },
+        { e: [37, 22, 2, 3], c: '#ffd9a0' }
+      ],
+      lose: [
+        { r: [11, 27, 26, 6], c: '#2a0e06' },
+        { r: [20, 29, 8, 1.6], c: '#6b3020' },
+        { p: [[20, 40], [24, 37], [28, 40], [24, 38.6]], c: '#8a2a2a' }
+      ]
+    }
+  };
+
+  // Boss 4 — the Frostbound. Ice crown, pale and still.
+  var FROST = {
+    width: 48,
+    height: 96,
+    body: [
+      // Ice shards rising from the crown.
+      { p: [[24, 1], [21, 13], [27, 13]], c: '#bfeaff' },
+      { p: [[15, 6], [12, 17], [18, 15]], c: '#8fd0f0' },
+      { p: [[33, 6], [36, 17], [30, 15]], c: '#8fd0f0' },
+      { e: [24, 27, 17, 20], c: '#2a4a6b' },
+      // Long straight fall of pale hair.
+      { p: [[7, 29], [41, 29], [39, 74], [33, 80], [15, 80], [9, 74]], c: '#2a4a6b' },
+      { p: [[9, 32], [15, 32], [14, 72], [10, 69]], c: '#5f8fb8' },
+      { p: [[33, 32], [39, 32], [38, 69], [34, 72]], c: '#5f8fb8' },
+      { e: [24, 29, 12.5, 14], c: '#e8dfd6' },
+      { e: [24, 17, 13.5, 9], c: '#2a4a6b' },
+      { p: [[11, 21], [37, 21], [35, 26], [13, 26]], c: '#2a4a6b' },
+      { r: [21, 42, 6, 5], c: '#cfc4ba' },
+      // Frozen mantle with an icy collar.
+      { p: [[14, 46], [34, 46], [39, 78], [9, 78]], c: '#1e3a5a' },
+      { p: [[14, 45], [24, 44], [34, 45], [29, 56], [24, 59], [19, 56]], c: '#7fc0e0' },
+      { e: [11, 56, 5, 12], c: '#1e3a5a' },
+      { e: [37, 56, 5, 12], c: '#1e3a5a' },
+      { e: [10, 67, 4, 4], c: '#e8dfd6' },
+      { e: [38, 67, 4, 4], c: '#e8dfd6' },
+      { e: [24, 66, 3.5, 3.5], c: '#cfeeff' },
+      { r: [17, 78, 6, 13], c: '#16283f' },
+      { r: [25, 78, 6, 13], c: '#16283f' },
+      { r: [15, 90, 9, 6], c: '#0d1826' },
+      { r: [24, 90, 9, 6], c: '#0d1826' }
+    ],
+    faces: {
+      idle: [
+        { e: [18, 30, 3.2, 3.4], c: '#ffffff' },
+        { e: [30, 30, 3.2, 3.4], c: '#ffffff' },
+        { e: [18, 30, 2.2, 2.6], c: '#5fc0e8' },
+        { e: [30, 30, 2.2, 2.6], c: '#5fc0e8' },
+        { r: [16, 28, 2, 2], c: '#ffffff' },
+        { r: [28, 28, 2, 2], c: '#ffffff' },
+        { r: [13, 25, 6, 1.6], c: '#8fb0c8' },
+        { r: [29, 25, 6, 1.6], c: '#8fb0c8' },
+        { r: [22, 37, 4, 1.2], c: '#8a5f6a' }
+      ],
+      happy: [
+        { e: [18, 30, 3.2, 3.2], c: '#ffffff' },
+        { e: [30, 30, 3.2, 3.2], c: '#ffffff' },
+        { e: [18, 30, 2.2, 2.4], c: '#5fc0e8' },
+        { e: [30, 30, 2.2, 2.4], c: '#5fc0e8' },
+        { r: [16, 28, 2, 2], c: '#ffffff' },
+        { r: [28, 28, 2, 2], c: '#ffffff' },
+        { p: [[21, 37], [27, 37], [24, 39.5]], c: '#8a5f6a' },
+        { e: [13, 34, 2.6, 1.6], c: '#a8d8f0' },
+        { e: [35, 34, 2.6, 1.6], c: '#a8d8f0' }
+      ],
+      cheer: [
+        { p: [[14, 31], [18, 27], [22, 31], [20, 31], [18, 29], [16, 31]], c: '#2a4a6b' },
+        { p: [[26, 31], [30, 27], [34, 31], [32, 31], [30, 29], [28, 31]], c: '#2a4a6b' },
+        { e: [24, 38, 3.4, 2.6], c: '#8a5f6a' },
+        { e: [24, 36.8, 2.2, 1], c: '#ffffff' },
+        { e: [13, 34, 3.2, 2], c: '#a8d8f0' },
+        { e: [35, 34, 3.2, 2], c: '#a8d8f0' }
+      ],
+      panic: [
+        { e: [18, 30, 3.6, 4.4], c: '#ffffff' },
+        { e: [30, 30, 3.6, 4.4], c: '#ffffff' },
+        { e: [18, 30, 1.1, 1.5], c: '#5fc0e8' },
+        { e: [30, 30, 1.1, 1.5], c: '#5fc0e8' },
+        { r: [13, 24, 6, 1.6], c: '#8fb0c8' },
+        { r: [29, 24, 6, 1.6], c: '#8fb0c8' },
+        { e: [24, 38, 1.6, 2], c: '#8a5f6a' },
+        { e: [37, 21, 2, 3], c: '#cfeeff' }
+      ],
+      lose: [
+        { p: [[15, 27], [16.5, 26], [21, 32], [19.5, 33]], c: '#2a4a6b' },
+        { p: [[19.5, 26], [21, 27], [16.5, 33], [15, 32]], c: '#2a4a6b' },
+        { p: [[27, 27], [28.5, 26], [33, 32], [31.5, 33]], c: '#2a4a6b' },
+        { p: [[31.5, 26], [33, 27], [28.5, 33], [27, 32]], c: '#2a4a6b' },
+        { p: [[20, 39], [24, 36], [28, 39], [24, 37.6]], c: '#8a5f6a' }
+      ]
+    }
+  };
+
+  var CHARACTERS = { moss: MOSS, witch: WITCH, ember: EMBER, frost: FROST };
+  var CHARACTER_ORDER = ['moss', 'witch', 'ember', 'frost'];
 
   var scratch = null;
 
@@ -387,6 +565,7 @@
 
   return {
     BLOCK_COLORS: BLOCK_COLORS,
+    setBlockColors: setBlockColors,
     shade: shade,
     drawBlock: drawBlock,
     GLYPHS: GLYPHS,

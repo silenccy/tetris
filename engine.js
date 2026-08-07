@@ -17,7 +17,14 @@
   var TOTAL_ROWS = ROWS + HIDDEN;
 
   var LOCK_DELAY = 500;
+  var MIN_LOCK_DELAY = 150;
   var MAX_LOCK_RESETS = 15;
+  var MIN_LOCK_RESETS = 8;
+  // Gravity is pinned to its 20ms floor from level 13, so past that point
+  // difficulty has to come from the lock delay instead — see lockDelay().
+  var LOCK_TIGHTEN_FROM = 13;
+  var LOCK_TIGHTEN_TO = 20;
+  var LINES_PER_LEVEL = 5;
   var CLEAR_DELAY = 140;
   var MESSAGE_TIME = 900;
   var PREVIEW_COUNT = 5;
@@ -66,6 +73,25 @@
     O: {}
   };
 
+  /* Marathon runs until you top out. Sprint wants a line target as fast as
+   * possible, Ultra the best score inside a time limit — both finish a run
+   * rather than losing it. */
+  var MODES = {
+    marathon: { lineTarget: 0, timeLimit: 0 },
+    sprint: { lineTarget: 40, timeLimit: 0 },
+    ultra: { lineTarget: 0, timeLimit: 120000 }
+  };
+
+  /* Hazards are described generically so the engine never learns what a boss
+   * is; the theme layer decides what to hand over. */
+  function noHazards() {
+    return {
+      garbageEvery: 0, garbageWarn: 2500,
+      surgeEvery: 0, surgeFor: 0, surgeFactor: 1,
+      fogRows: 0
+    };
+  }
+
   var LINE_SCORES = [0, 100, 300, 500, 800];
   var TSPIN_SCORES = [400, 800, 1200, 1600];
   var MINI_SCORES = [100, 200, 400, 1600];
@@ -94,9 +120,37 @@
     this.rng = options.rng || Math.random;
     this.sequence = options.sequence || null;
     this.clearDelay = options.clearDelay === undefined ? CLEAR_DELAY : options.clearDelay;
+    this.startLevel = Math.max(1, options.startLevel || 1);
+    this.mode = MODES[options.mode] ? options.mode : 'marathon';
+    this.hazardsOn = options.hazardsOn !== false;
+    this.hazards = options.hazards || noHazards();
     this.seqIndex = 0;
     this.reset();
   }
+
+  Game.prototype.setStartLevel = function (level) {
+    this.startLevel = Math.max(1, level || 1);
+  };
+
+  Game.prototype.setMode = function (mode) {
+    this.mode = MODES[mode] ? mode : 'marathon';
+  };
+
+  // Swapping hazards mid-run (a new boss arriving) must not carry the old
+  // boss's countdown across, or a hazard can land the instant one appears.
+  Game.prototype.setHazards = function (hazards) {
+    this.hazards = hazards || noHazards();
+    this.garbageTimer = 0;
+    this.surgeTimer = 0;
+  };
+
+  Game.prototype.setHazardsEnabled = function (on) {
+    this.hazardsOn = !!on;
+    if (!on) {
+      this.garbageTimer = 0;
+      this.surgeUntil = 0;
+    }
+  };
 
   Game.prototype.reset = function () {
     this.grid = [];
@@ -111,9 +165,16 @@
 
     this.score = 0;
     this.lines = 0;
-    this.level = 1;
+    this.level = this.startLevel;
     this.combo = -1;
     this.backToBack = false;
+    this.elapsed = 0;
+    this.finished = false;      // ran the clock out or hit the line target
+
+    this.garbageTimer = 0;
+    this.surgeTimer = 0;
+    this.surgeUntil = 0;
+    this.garbageRaised = 0;
 
     this.status = 'ready';
     this.gravityTimer = 0;
@@ -237,7 +298,7 @@
   // A move that keeps the piece grounded refreshes the lock delay, but only a
   // bounded number of times so a piece cannot be stalled indefinitely.
   Game.prototype.touchLockTimer = function () {
-    if (this.grounded && this.lockResets < MAX_LOCK_RESETS) {
+    if (this.grounded && this.lockResets < this.maxLockResets()) {
       this.lockTimer = 0;
       this.lockResets++;
     }
@@ -379,7 +440,9 @@
         label += ' +' + this.combo + ' COMBO';
       }
       this.lines += cleared;
-      var newLevel = Math.floor(this.lines / 10) + 1;
+      // Offset from the starting level: a bare recompute would drop a run
+      // that began at level 5 back to level 1 on its first clear.
+      var newLevel = this.startLevel + Math.floor(this.lines / LINES_PER_LEVEL);
       if (newLevel > this.level) this.level = newLevel;
       if (this.isPerfectClear()) {
         points += 1000;
@@ -421,7 +484,128 @@
 
   Game.prototype.gravityInterval = function () {
     var seconds = Math.pow(0.8 - (this.level - 1) * 0.007, this.level - 1);
-    return Math.max(seconds * 1000, 20);
+    var interval = Math.max(seconds * 1000, 20);
+    if (this.surging()) interval /= (this.hazards.surgeFactor || 1);
+    return Math.max(interval, 8);
+  };
+
+  // How far past the point where gravity stops getting faster, 0 to 1.
+  Game.prototype.lockPressure = function () {
+    if (this.level <= LOCK_TIGHTEN_FROM) return 0;
+    var span = LOCK_TIGHTEN_TO - LOCK_TIGHTEN_FROM;
+    return Math.min(1, (this.level - LOCK_TIGHTEN_FROM) / span);
+  };
+
+  /* Once gravity is pinned at its floor every further level would play
+   * identically, so the lock delay tightens instead: less time to slide a
+   * piece, and fewer chances to reset it. */
+  Game.prototype.lockDelay = function () {
+    return LOCK_DELAY - (LOCK_DELAY - MIN_LOCK_DELAY) * this.lockPressure();
+  };
+
+  Game.prototype.maxLockResets = function () {
+    return Math.round(
+      MAX_LOCK_RESETS - (MAX_LOCK_RESETS - MIN_LOCK_RESETS) * this.lockPressure());
+  };
+
+  // ------------------------------------------------------------- hazards
+
+  Game.prototype.surging = function () {
+    return this.hazardsOn && this.surgeUntil > 0;
+  };
+
+  Game.prototype.fogRows = function () {
+    return this.hazardsOn ? (this.hazards.fogRows || 0) : 0;
+  };
+
+  /* ms until the next garbage row, or 0 when none is coming. The renderer
+   * uses this to telegraph — an untelegraphed row would feel like cheating. */
+  Game.prototype.garbageWarning = function () {
+    var every = this.hazards.garbageEvery;
+    if (!this.hazardsOn || !every) return 0;
+    var due = every - this.garbageTimer;
+    return due <= (this.hazards.garbageWarn || 0) ? Math.max(0, due) : 0;
+  };
+
+  /* Pushes the stack up a row and slides a near-solid row in underneath.
+   * Anything forced above the ceiling tops the game out, the same as a piece
+   * locking entirely in the buffer. */
+  Game.prototype.raiseGarbage = function () {
+    for (var x = 0; x < COLS; x++) {
+      if (this.grid[0][x]) { this.status = 'over'; this.piece = null; return false; }
+    }
+
+    this.grid.shift();
+    var row = emptyRow();
+    var hole = Math.floor(this.rng() * COLS);
+    for (var i = 0; i < COLS; i++) if (i !== hole) row[i] = 'G';
+    this.grid.push(row);
+    this.garbageRaised++;
+
+    // The active piece rides up with the stack; if there is no room for it
+    // where it now sits, the run is over.
+    if (this.piece) {
+      this.piece.y--;
+      if (this.collides(this.piece, 0, 0, this.piece.cells)) {
+        this.status = 'over';
+        this.piece = null;
+        return false;
+      }
+    }
+    return true;
+  };
+
+  Game.prototype.updateHazards = function (dt) {
+    if (!this.hazardsOn) return;
+    var h = this.hazards;
+
+    if (this.surgeUntil > 0) {
+      this.surgeUntil -= dt;
+      if (this.surgeUntil <= 0) this.surgeUntil = 0;
+    }
+
+    if (h.garbageEvery) {
+      this.garbageTimer += dt;
+      if (this.garbageTimer >= h.garbageEvery) {
+        this.garbageTimer = 0;
+        if (!this.clearRows) this.raiseGarbage();
+      }
+    }
+
+    if (h.surgeEvery) {
+      this.surgeTimer += dt;
+      if (this.surgeTimer >= h.surgeEvery) {
+        this.surgeTimer = 0;
+        this.surgeUntil = h.surgeFor || 0;
+      }
+    }
+  };
+
+  // --------------------------------------------------------------- modes
+
+  // Sprint and Ultra end a run on their own terms rather than on a top-out.
+  Game.prototype.checkGoal = function () {
+    var rules = MODES[this.mode];
+    if (!rules) return false;
+    if (rules.lineTarget && this.lines >= rules.lineTarget) this.finished = true;
+    else if (rules.timeLimit && this.elapsed >= rules.timeLimit) this.finished = true;
+    if (this.finished) {
+      this.status = 'over';
+      this.piece = null;
+    }
+    return this.finished;
+  };
+
+  Game.prototype.timeRemaining = function () {
+    var rules = MODES[this.mode];
+    if (!rules || !rules.timeLimit) return 0;
+    return Math.max(0, rules.timeLimit - this.elapsed);
+  };
+
+  Game.prototype.linesRemaining = function () {
+    var rules = MODES[this.mode];
+    if (!rules || !rules.lineTarget) return 0;
+    return Math.max(0, rules.lineTarget - this.lines);
   };
 
   // -------------------------------------------------------------------- tick
@@ -429,6 +613,11 @@
   Game.prototype.update = function (dt) {
     if (this.messageTimer > 0) this.messageTimer -= dt;
     if (this.status !== 'playing') return;
+
+    this.elapsed += dt;
+    if (this.checkGoal()) return;
+    this.updateHazards(dt);
+    if (this.status !== 'playing') return;   // a garbage row may have topped out
 
     if (this.clearRows) {
       this.clearTimer -= dt;
@@ -453,7 +642,7 @@
     if (this.collides(this.piece, 0, 1, this.piece.cells)) {
       if (!this.grounded) { this.grounded = true; this.lockTimer = 0; }
       this.lockTimer += dt;
-      if (this.lockTimer >= LOCK_DELAY) this.lock();
+      if (this.lockTimer >= this.lockDelay()) this.lock();
     } else if (this.grounded) {
       this.grounded = false;
       this.lockTimer = 0;
@@ -471,7 +660,14 @@
     HIDDEN: HIDDEN,
     TOTAL_ROWS: TOTAL_ROWS,
     LOCK_DELAY: LOCK_DELAY,
+    MIN_LOCK_DELAY: MIN_LOCK_DELAY,
     MAX_LOCK_RESETS: MAX_LOCK_RESETS,
+    MIN_LOCK_RESETS: MIN_LOCK_RESETS,
+    LOCK_TIGHTEN_FROM: LOCK_TIGHTEN_FROM,
+    LOCK_TIGHTEN_TO: LOCK_TIGHTEN_TO,
+    LINES_PER_LEVEL: LINES_PER_LEVEL,
+    MODES: MODES,
+    noHazards: noHazards,
     PREVIEW_COUNT: PREVIEW_COUNT
   };
 });
