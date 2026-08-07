@@ -994,7 +994,7 @@ test('setMode rejects nonsense', () => {
  * requirement is encoded here rather than left to review. */
 test('every boss sprite has adult proportions', () => {
   const A = require('./sprites.js');
-  const SKINS = ['#e8c9a8', '#efe4da'];
+  const SKINS = A.SKINS;        // exported, so the guard cannot drift from the art
 
   for (const name of A.CHARACTER_ORDER) {
     const ch = A.CHARACTERS[name];

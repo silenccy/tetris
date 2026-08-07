@@ -75,12 +75,16 @@ Hazards always telegraph before they land, and **Boss powers: On/Off** turns
 them off entirely if you would rather just stack.
 
 The bosses react as you play — they gloat when your stack climbs and recoil
-when you land a tetris. All four are authored in code as ordered shape ops,
-rasterised at 56x144 and upscaled with smoothing off, so there are no image
-files to keep alongside the game. They are built to an adult armature of
-roughly 7.5 heads, which `engine.test.js` asserts: an earlier version was
-drawn at 3.5 heads and read as a child, so the proportions are now checked
-rather than trusted.
+when you land a tetris. All four are authored in code as ordered shape ops
+with black linework, rasterised at 96x240, so there are no image files to
+keep alongside the game. They share an adult armature of roughly 7.1 heads,
+which `engine.test.js` asserts: an early version was drawn at 3.5 heads and
+read as a child, so the proportions are now checked rather than trusted.
+
+The look borrows from Helltaker — pale hair, near-black fitted suits, hard
+outlines — while each boss keeps its own accent colour so the theme swap
+still reads. The characters themselves are original; Helltaker's cast are
+copyrighted designs and are not reproduced.
 
 Blocks are cut gems, the panels are dark bark with glowing rune edges, and
 the forest is generated procedurally from a seeded RNG — each boss's woods

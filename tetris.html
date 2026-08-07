@@ -1524,239 +1524,251 @@ button:focus-visible { outline: 2px solid var(--rune); outline-offset: 2px; }
    * { p: [[x, y], ...] } polygon. Every op carries `c`, its colour.
    * Ops paint in order, so later ops layer over earlier ones. */
 
+  /* Ops may carry `s` (stroke colour) and `w` (line width) as well as `c`.
+   * The outline is what makes flat shapes read as drawn rather than pasted —
+   * without it the figures were just colour blobs. Interior details are left
+   * unstroked so the sprite does not turn to mush. */
   function drawOps(ctx, ops) {
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
     for (var i = 0; i < ops.length; i++) {
       var o = ops[i];
-      ctx.fillStyle = o.c;
+      ctx.beginPath();
       if (o.e) {
-        ctx.beginPath();
         ctx.ellipse(o.e[0], o.e[1], o.e[2], o.e[3], 0, 0, Math.PI * 2);
-        ctx.fill();
       } else if (o.r) {
-        ctx.fillRect(o.r[0], o.r[1], o.r[2], o.r[3]);
+        ctx.rect(o.r[0], o.r[1], o.r[2], o.r[3]);
       } else if (o.p) {
-        ctx.beginPath();
         ctx.moveTo(o.p[0][0], o.p[0][1]);
         for (var j = 1; j < o.p.length; j++) ctx.lineTo(o.p[j][0], o.p[j][1]);
         ctx.closePath();
-        ctx.fill();
+      } else if (o.l) {
+        // Bare stroked line, for creases and hair strands.
+        ctx.moveTo(o.l[0], o.l[1]);
+        ctx.lineTo(o.l[2], o.l[3]);
+      }
+      if (o.c) { ctx.fillStyle = o.c; ctx.fill(); }
+      if (o.s) {
+        ctx.strokeStyle = o.s;
+        ctx.lineWidth = o.w || 1.6;
+        ctx.stroke();
       }
     }
   }
 
-  var SKIN = '#e8c9a8', SKIN_S = '#c9a487', SKIN_D = '#a8836a';
+  var SKIN = '#f0d5b8', SKIN_S = '#d9b393', SKIN_D = '#b88f70';
+  var LINE = '#100c14';          // the outline that ties everything together
+  var HAIR = '#efe9e4', HAIR_S = '#c8c0bc';
+  var SUIT = '#1a1620', SUIT_S = '#241f2c', SHIRT = '#e8e4e0';
+  var SKINS = [SKIN];        // head fill only — the neck/hands use SKIN_S
 
-  /* All four are built to the same adult armature — roughly 7.6 heads tall,
-   * which is where the proportions actually come from:
-   *
-   *   head    8-27    (19px)      torso  32-72   cinched at ~58
-   *   neck   27-32                hips   72-86
-   *   legs   86-132   (~45% of the figure)       boots 118-144
-   *
-   * Angular polygons rather than soft ellipses: the flat, hard-edged vector
-   * look is what sells the style, and it survives being drawn small. */
+  var W = 1.6;                   // default outline width
 
-  // Shared silhouette pieces, tinted per boss.
-  function torso(coat, shade, trim) {
+  function ol(op) { op.s = LINE; op.w = W; return op; }
+
+  /* Shared adult armature, ~7.5 heads at 96x240:
+   *   head 10-42 (32px)   torso 50-120   hips 120-140
+   *   neck 42-50          legs 140-225   boots 200-240
+   * Poses are asymmetric — weight on one leg, hip pushed out — because a
+   * symmetrical stance is what made the last pass look like a paper doll. */
+
+  function figure(accent, accentDark) {
     return [
-      { p: [[22, 30], [34, 30], [36, 35], [20, 35]], c: SKIN_S },        // collarbone
-      // Shoulders square, waist cinched at ~58, hips kept narrow.
-      { p: [[18, 35], [38, 35], [37, 50], [35, 58], [21, 58], [19, 50]], c: coat },
-      { p: [[25, 34], [31, 34], [29, 50], [27, 50]], c: SKIN },          // open collar
-      { p: [[18, 35], [25, 34], [27, 50], [23, 55], [18, 46]], c: shade },  // lapels
-      { p: [[38, 35], [31, 34], [29, 50], [33, 55], [38, 46]], c: shade },
-      { p: [[21, 57], [35, 57], [35, 62], [21, 62]], c: trim },          // belt
-      { p: [[21, 61], [35, 61], [38, 74], [18, 74]], c: coat },          // hips
-      { p: [[18, 72], [38, 72], [37, 84], [19, 84]], c: shade }          // hem, mid-thigh
+      // ---- legs, weight on her right (screen left) ----
+      ol({ p: [[40, 132], [56, 132], [58, 178], [54, 208], [42, 208], [39, 176]], c: SUIT }),
+      ol({ p: [[40, 198], [57, 198], [59, 236], [40, 236]], c: '#2e2838' }),  // thigh-boot
+      ol({ p: [[36, 231], [61, 231], [61, 240], [34, 240]], c: '#443c52' }),
+      ol({ p: [[56, 130], [70, 132], [74, 176], [72, 206], [60, 206], [57, 176]], c: SUIT }),
+      ol({ p: [[58, 196], [75, 196], [75, 236], [58, 236]], c: '#2e2838' }),
+      ol({ p: [[54, 231], [79, 231], [79, 240], [52, 240]], c: '#443c52' }),
+      { r: [40, 198, 19, 3.5], c: accent },        // boot cuffs
+      { r: [58, 196, 17, 3.5], c: accent },
+
+      // ---- hips and coat ----
+      ol({ p: [[34, 112], [78, 112], [82, 140], [76, 152], [36, 152], [30, 140]], c: SUIT }),
+      ol({ p: [[30, 138], [82, 138], [86, 176], [72, 172], [56, 178], [40, 172], [26, 176]], c: SUIT_S }),
+      // Coat split, showing a wedge of lining rather than a flat panel.
+      ol({ p: [[50, 140], [62, 140], [64, 174], [56, 178], [48, 173]], c: accentDark }),
+
+      // ---- torso, shoulders angled ----
+      ol({ p: [[34, 54], [78, 50], [84, 88], [80, 114], [32, 116], [28, 88]], c: SUIT }),
+      ol({ p: [[48, 50], [64, 48], [62, 96], [50, 96]], c: SHIRT }),        // shirt placket
+      ol({ p: [[34, 54], [50, 50], [52, 92], [42, 100], [30, 84]], c: SUIT_S }),  // lapel
+      ol({ p: [[78, 50], [62, 48], [60, 92], [70, 100], [82, 84]], c: SUIT_S }),
+      ol({ p: [[52, 56], [60, 55], [62, 78], [56, 86], [50, 78]], c: accent }),   // tie
+      ol({ r: [32, 108, 48, 10], c: accentDark }),                          // belt
+      { r: [50, 109, 12, 8], c: accent },
+
+      // ---- arms: one at the hip, one loose ----
+      ol({ p: [[32, 56], [22, 66], [16, 104], [22, 122], [32, 118], [30, 84]], c: SUIT }),
+      ol({ e: [24, 124, 8, 9], c: SKIN_S }),                                // fist at the hip
+      ol({ p: [[80, 54], [90, 66], [94, 108], [88, 128], [78, 124], [80, 88]], c: SUIT }),
+      ol({ e: [86, 131, 8, 9], c: SKIN_S }),
+      ol({ r: [18, 100, 14, 8], c: accentDark }),                           // cuff
+      ol({ r: [80, 100, 14, 8], c: accentDark })
     ];
   }
 
-  function arms(coat, glove) {
+  function headBase() {
     return [
-      { p: [[18, 35], [14, 41], [12, 62], [17, 64], [19, 45]], c: coat },
-      { p: [[38, 35], [42, 41], [44, 62], [39, 64], [37, 45]], c: coat },
-      { p: [[12, 61], [17, 63], [16, 71], [11, 69]], c: glove },
-      { p: [[44, 61], [39, 63], [40, 71], [45, 69]], c: glove }
+      ol({ p: [[42, 40], [58, 40], [58, 54], [42, 54]], c: SKIN_S }),       // neck
+      // Jaw tapers to a chin — a round head is what read as a child before.
+      ol({ p: [[32, 18], [40, 10], [60, 10], [68, 18], [69, 32], [62, 40], [50, 44], [38, 40], [31, 32]], c: SKIN })
     ];
   }
 
-  // Long legs with heeled boots — the stance the whole style rests on.
-  function legs(stocking, boot, skin) {
-    return [
-      { p: [[21, 82], [27, 82], [26, 118], [21, 118]], c: skin },
-      { p: [[29, 82], [35, 82], [35, 118], [30, 118]], c: skin },
-      { p: [[21, 96], [27, 96], [26, 120], [21, 120]], c: stocking },
-      { p: [[29, 96], [35, 96], [35, 120], [30, 120]], c: stocking },
-      { p: [[20, 118], [27, 118], [27, 138], [19, 138]], c: boot },
-      { p: [[29, 118], [36, 118], [37, 138], [29, 138]], c: boot },
-      { p: [[18, 136], [28, 136], [28, 142], [16, 142]], c: boot },
-      { p: [[28, 136], [38, 136], [40, 142], [28, 142]], c: boot },
-      { p: [[14, 140], [27, 140], [27, 144], [13, 144]], c: '#0b0b10' },
-      { p: [[30, 140], [42, 140], [43, 144], [29, 144]], c: '#0b0b10' }
-    ];
-  }
-
-  function head(skin, jaw) {
-    return [
-      { p: [[22, 29], [34, 29], [34, 33], [22, 33]], c: jaw },           // neck
-      { p: [[20, 12], [36, 12], [37, 21], [33, 26], [28, 29], [23, 26], [19, 21]], c: skin }
-    ];
-  }
-
-  /* Faces are built from a shared generator so all four share the same
-   * narrow-eyed adult structure and only the colours change. `mood` picks
-   * the brow angle and mouth. */
-  function face(iris, lash, lip) {
-    function eyes(browL, browR, open) {
-      var top = 19.6;
+  /* Faces get real structure now that the head is 32px: an 8px eye can carry
+   * a white, an iris, a pupil and a highlight. */
+  function faces(iris, lip) {
+    function eye(x, open, tilt) {
       return [
-        { p: browL, c: lash },
-        { p: browR, c: lash },
-        // Lash line sits above the opening, never across it.
-        { r: [22, top - 0.8, 5, 0.8], c: lash },
-        { r: [29, top - 0.8, 5, 0.8], c: lash },
-        { r: [22, top, 5, open], c: '#f4ece4' },
-        { r: [29, top, 5, open], c: '#f4ece4' },
-        { r: [23.4, top, 2.2, open], c: iris },
-        { r: [30.4, top, 2.2, open], c: iris }
+        ol({ p: [[x, 26 + tilt], [x + 13, 26 - tilt], [x + 13, 26 - tilt + open], [x, 26 + tilt + open]], c: '#fbf8f6' }),
+        { r: [x + 3, 26 + tilt * 0.4, 7, open], c: iris },
+        { r: [x + 5, 27 + tilt * 0.4, 3, open - 2], c: '#161018' },
+        { r: [x + 3.5, 26.6 + tilt * 0.4, 2.4, 2.4], c: '#ffffff' },
+        // Heavy upper lash, above the opening rather than across it.
+        { p: [[x - 1, 26 + tilt - 2.6], [x + 14, 26 - tilt - 2.6], [x + 14, 26 - tilt + 0.6], [x - 1, 26 + tilt + 0.6]], c: LINE }
       ];
     }
+    function brows(a, b) {
+      return [
+        { p: [[33, a], [46, a - 2.5], [46, a - 0.4], [33, a + 2.2]], c: LINE },
+        { p: [[67, b], [54, b - 2.5], [54, b - 0.4], [67, b + 2.2]], c: LINE }
+      ];
+    }
+    var nose = { p: [[49, 33], [53, 33], [51, 35.5]], c: SKIN_D };
     return {
-      // Smug: one brow up, a slight smirk.
-      idle: eyes([[21, 17], [27, 16], [27, 17.6], [21, 18.4]],
-                 [[35, 17], [29, 16], [29, 17.6], [35, 18.4]], 3)
-        .concat([{ p: [[26, 25], [31, 25], [30, 26.4], [27, 26.4]], c: lip }]),
-      // Amused at your misfortune.
-      happy: eyes([[21, 17], [27, 15.6], [27, 17.2], [21, 18.4]],
-                  [[35, 17], [29, 15.6], [29, 17.2], [35, 18.4]], 2.6)
-        .concat([{ p: [[25, 24.6], [32, 24.6], [30, 27], [27, 27]], c: lip }]),
-      // Openly delighted — the boss is winning.
-      cheer: [
-        { p: [[21, 18], [27, 16], [27, 18], [21, 19.4]], c: lash },
-        { p: [[35, 18], [29, 16], [29, 18], [35, 19.4]], c: lash },
-        { p: [[22, 19.6], [27, 18.6], [27, 21], [22, 21.4]], c: lash },
-        { p: [[34, 19.6], [29, 18.6], [29, 21], [34, 21.4]], c: lash },
-        { p: [[25, 24], [32, 24], [31, 27.6], [26, 27.6]], c: lip },
-        { p: [[26, 24.4], [31, 24.4], [30.6, 25.4], [26.4, 25.4]], c: '#f4ece4' }
-      ],
-      // Caught off guard by a tetris.
-      panic: eyes([[21, 15.6], [27, 16.4], [27, 18], [21, 17.2]],
-                  [[35, 15.6], [29, 16.4], [29, 18], [35, 17.2]], 4.4)
-        .concat([{ p: [[27, 25], [31, 25], [31, 27.4], [27, 27.4]], c: lip }]),
-      // Beaten.
+      // Smug, one brow raised.
+      idle: brows(20, 22.5).concat(eye(34, 8, 0.6), eye(53, 8, -0.6), [nose,
+        ol({ p: [[44, 37], [57, 37], [54, 40.5], [46, 40.5]], c: lip })]),
+      happy: brows(19.5, 21.5).concat(eye(34, 7, 1.2), eye(53, 7, -1.2), [nose,
+        ol({ p: [[43, 36.5], [58, 36.5], [54, 41.5], [47, 41.5]], c: lip })]),
+      // Delighted — eyes closed in a grin, mouth open.
+      cheer: brows(18, 18).concat([
+        { p: [[33, 28], [42, 22], [51, 28], [48, 28], [42, 24.5], [36, 28]], c: LINE },
+        { p: [[69, 28], [60, 22], [51, 28], [54, 28], [60, 24.5], [66, 28]], c: LINE },
+        nose,
+        ol({ p: [[42, 35], [60, 35], [57, 43], [45, 43]], c: lip }),
+        { p: [[44, 36], [58, 36], [57, 38], [45, 38]], c: '#fbf8f6' }
+      ]),
+      // Caught out.
+      panic: brows(17, 17).concat(eye(34, 11, -0.8), eye(53, 11, 0.8), [nose,
+        ol({ e: [51, 39, 4, 5], c: lip })]),
       lose: [
-        { p: [[21, 17.4], [27, 18.6], [27, 20], [21, 18.8]], c: lash },
-        { p: [[35, 17.4], [29, 18.6], [29, 20], [35, 18.8]], c: lash },
-        { p: [[22, 20], [27, 20.6], [27, 22], [22, 21.4]], c: lash },
-        { p: [[34, 20], [29, 20.6], [29, 22], [34, 21.4]], c: lash },
-        { p: [[26, 26.6], [31, 26.6], [30, 25.2], [27, 25.2]], c: lip }
+        { p: [[33, 22], [46, 25], [46, 27], [33, 24.5]], c: LINE },
+        { p: [[67, 22], [54, 25], [54, 27], [67, 24.5]], c: LINE },
+        { p: [[34, 28], [47, 30], [47, 32.5], [34, 30.5]], c: LINE },
+        { p: [[66, 28], [53, 30], [53, 32.5], [66, 30.5]], c: LINE },
+        nose,
+        ol({ p: [[45, 41], [56, 41], [53, 37.5], [48, 37.5]], c: lip })
       ]
     };
   }
 
-  // Boss 1 — the Moss Warden. Antlered, deep green, unhurried.
+  // Boss 1 — the Moss Warden. Antlers, acid-green accents.
   var MOSS = {
-    width: 56, height: 144,
+    width: 96, height: 240,
     body: [].concat(
       [
-        { p: [[22, 12], [16, 1], [13, 2], [19, 14]], c: '#6b5334' },
-        { p: [[16, 5], [9, 2], [8, 5], [17, 8]], c: '#6b5334' },
-        { p: [[34, 12], [40, 1], [43, 2], [37, 14]], c: '#6b5334' },
-        { p: [[40, 5], [47, 2], [48, 5], [39, 8]], c: '#6b5334' },
-        { p: [[17, 20], [16, 8], [22, 3], [34, 3], [40, 8], [39, 20], [37, 12], [19, 12]], c: '#2f5f3a' },
-        { p: [[16, 14], [12, 30], [17, 44], [19, 26]], c: '#2f5f3a' },
-        { p: [[40, 14], [44, 30], [39, 44], [37, 26]], c: '#2f5f3a' },
-        { p: [[19, 6], [28, 2], [30, 6], [21, 9]], c: '#3f7a48' }
+        ol({ p: [[38, 14], [26, 0], [20, 2], [32, 20]], c: HAIR_S }),
+        ol({ p: [[26, 5], [12, 1], [10, 6], [26, 11]], c: HAIR_S }),
+        ol({ p: [[62, 14], [74, 0], [80, 2], [68, 20]], c: HAIR_S }),
+        ol({ p: [[74, 5], [88, 1], [90, 6], [74, 11]], c: HAIR_S })
       ],
-      head(SKIN, SKIN_S),
-      torso('#24482c', '#1a3320', '#7fbf5a'),
-      arms('#24482c', '#3f7a48'),
-      legs('#1c3823', '#141f16', SKIN_S)
+      headBase(),
+      [
+        ol({ p: [[30, 26], [30, 12], [40, 3], [60, 3], [70, 12], [70, 26], [64, 14], [56, 18], [44, 16], [36, 14]], c: HAIR }),
+        ol({ p: [[30, 20], [22, 48], [28, 76], [36, 44], [34, 26]], c: HAIR }),
+        ol({ p: [[70, 20], [78, 48], [72, 76], [64, 44], [66, 26]], c: HAIR }),
+        { p: [[32, 24], [26, 48], [30, 68], [35, 44]], c: HAIR_S },
+        ol({ p: [[46, 2], [56, 0], [58, 6], [48, 8]], c: '#9de86a' })
+      ],
+      figure('#9de86a', '#3f7a48')
     ),
-    faces: face('#5fbf5a', '#20301f', '#8a4a52')
+    faces: faces('#5fbf5a', '#9a5560')
   };
 
-  // Boss 2 — the Hollow Witch. Curled horns, violet, imperious.
+  // Boss 2 — the Hollow Witch. Curled horns, violet accents.
   var WITCH = {
-    width: 56, height: 144,
+    width: 96, height: 240,
     body: [].concat(
       [
-        { p: [[20, 11], [12, 1], [6, 3], [10, 9], [16, 14]], c: '#6b4a8c' },
-        { p: [[36, 11], [44, 1], [50, 3], [46, 9], [40, 14]], c: '#6b4a8c' },
-        { p: [[17, 20], [16, 8], [22, 3], [34, 3], [40, 8], [39, 20], [36, 11], [20, 11]], c: '#3a2a5e' },
-        { p: [[16, 13], [10, 34], [14, 62], [20, 40], [19, 22]], c: '#3a2a5e' },
-        { p: [[40, 13], [46, 34], [42, 62], [36, 40], [37, 22]], c: '#3a2a5e' },
-        { p: [[17, 16], [13, 34], [16, 54], [19, 34]], c: '#7a5cc0' }
+        ol({ p: [[36, 12], [18, 0], [4, 6], [10, 18], [26, 22]], c: '#6b4a8c' }),
+        ol({ p: [[64, 12], [82, 0], [96, 6], [90, 18], [74, 22]], c: '#6b4a8c' })
       ],
-      head(SKIN, SKIN_S),
-      torso('#2a1c44', '#1d1230', '#c98fff'),
-      arms('#2a1c44', '#6b4a8c'),
-      legs('#241a3a', '#120d1e', SKIN_S),
-      [{ e: [28, 61, 2.6, 2.6], c: '#e0b0ff' }]        // rune at the waist
+      headBase(),
+      [
+        ol({ p: [[30, 26], [30, 12], [40, 3], [60, 3], [70, 12], [70, 26], [62, 15], [50, 19], [38, 15]], c: HAIR }),
+        ol({ p: [[30, 20], [20, 56], [26, 104], [38, 60], [35, 26]], c: HAIR }),
+        ol({ p: [[70, 20], [80, 56], [74, 104], [62, 60], [65, 26]], c: HAIR }),
+        { p: [[32, 24], [24, 56], [28, 92], [36, 56]], c: HAIR_S }
+      ],
+      figure('#e070ff', '#6b4a8c'),
+      [ol({ e: [56, 113, 5, 5], c: '#e0b0ff' })]
     ),
-    faces: face('#e03a5a', '#1e1430', '#8a3a5a')
+    faces: faces('#e03a5a', '#8a3a5a')
   };
 
-  // Boss 3 — the Ember Seer. Blindfolded, crowned in fire.
+  // Boss 3 — the Ember Seer. Blindfolded, flame-crowned.
   var EMBER = {
-    width: 56, height: 144,
+    width: 96, height: 240,
     body: [].concat(
       [
-        { p: [[28, 0], [23, 10], [28, 7], [33, 10]], c: '#ff8a2f' },
-        { p: [[19, 3], [16, 13], [22, 10]], c: '#e05a1f' },
-        { p: [[37, 3], [40, 13], [34, 10]], c: '#e05a1f' },
-        { p: [[17, 20], [16, 8], [22, 3], [34, 3], [40, 8], [39, 20], [37, 12], [19, 12]], c: '#7a2a14' },
-        { p: [[16, 13], [8, 30], [13, 48], [19, 28]], c: '#7a2a14' },
-        { p: [[40, 13], [48, 30], [43, 48], [37, 28]], c: '#7a2a14' },
-        { p: [[17, 15], [11, 30], [15, 44], [19, 26]], c: '#a8401c' }
+        ol({ p: [[50, 0], [40, 16], [50, 11], [60, 16]], c: '#ff8a2f' }),
+        ol({ p: [[32, 4], [26, 20], [38, 15]], c: '#e05a1f' }),
+        ol({ p: [[68, 4], [74, 20], [62, 15]], c: '#e05a1f' })
       ],
-      head(SKIN, SKIN_S),
-      torso('#6b2416', '#4a180e', '#ff9a3f'),
-      arms('#6b2416', '#a8401c'),
-      legs('#4a1a10', '#25100a', SKIN_S)
+      headBase(),
+      [
+        ol({ p: [[30, 26], [30, 12], [40, 3], [60, 3], [70, 12], [70, 26], [62, 15], [50, 19], [38, 15]], c: HAIR }),
+        ol({ p: [[30, 20], [16, 50], [24, 86], [38, 52], [35, 26]], c: HAIR }),
+        ol({ p: [[70, 20], [84, 50], [76, 86], [62, 52], [65, 26]], c: HAIR }),
+        { p: [[32, 24], [22, 50], [27, 78], [37, 50]], c: HAIR_S }
+      ],
+      figure('#ffa15f', '#a8401c')
     ),
-    // Blindfolded: the band replaces the eyes, so this face is authored whole.
+    // Blindfolded, so the eyes are replaced by a bound band.
     faces: (function () {
-      var band = { p: [[18, 18], [38, 18], [38, 22.4], [18, 22.4]], c: '#3a1408' };
-      var lip = '#8a3a3a';
+      var band = ol({ p: [[30, 22], [70, 22], [70, 32], [30, 32]], c: '#2a1408' });
+      var lip = '#9a4a44';
+      var nose = { p: [[49, 35], [53, 35], [51, 37]], c: SKIN_D };
       return {
-        idle:  [band, { e: [28, 20.2, 1.6, 1.6], c: '#ffb04f' },
-                { p: [[26, 25], [31, 25], [30, 26.4], [27, 26.4]], c: lip }],
-        happy: [band, { e: [28, 20.2, 2, 2], c: '#ffd45f' },
-                { p: [[25, 24.6], [32, 24.6], [30, 27], [27, 27]], c: lip }],
-        cheer: [band, { e: [28, 20.2, 2.6, 2.4], c: '#fff0a0' },
-                { e: [21, 20.2, 1.2, 1.2], c: '#ffb04f' },
-                { e: [35, 20.2, 1.2, 1.2], c: '#ffb04f' },
-                { p: [[25, 24], [32, 24], [31, 27.6], [26, 27.6]], c: lip }],
-        panic: [band, { e: [28, 20.2, 0.9, 1.1], c: '#ff6a2f' },
-                { p: [[27, 25], [31, 25], [31, 27.4], [27, 27.4]], c: lip }],
-        lose:  [{ p: [[18, 18], [38, 18], [38, 22.4], [18, 22.4]], c: '#2a0e06' },
-                { r: [24, 19.6, 8, 1.2], c: '#6b3020' },
-                { p: [[26, 26.6], [31, 26.6], [30, 25.2], [27, 25.2]], c: lip }]
+        idle:  [band, { e: [50, 27, 4, 4], c: '#ffb04f' }, nose,
+                ol({ p: [[44, 39], [57, 39], [54, 42], [46, 42]], c: lip })],
+        happy: [band, { e: [50, 27, 5, 5], c: '#ffd45f' }, nose,
+                ol({ p: [[43, 38], [58, 38], [54, 43], [47, 43]], c: lip })],
+        cheer: [band, { e: [50, 27, 6.5, 6], c: '#fff0a0' },
+                { e: [36, 27, 3, 3], c: '#ffb04f' }, { e: [64, 27, 3, 3], c: '#ffb04f' }, nose,
+                ol({ p: [[42, 37], [60, 37], [57, 44], [45, 44]], c: lip })],
+        panic: [band, { e: [50, 27, 2.4, 2.6], c: '#ff6a2f' }, nose,
+                ol({ e: [51, 40, 4, 5], c: lip })],
+        lose:  [ol({ p: [[30, 22], [70, 22], [70, 32], [30, 32]], c: '#1a0c04' }),
+                { r: [40, 26, 20, 2.4], c: '#6b3020' }, nose,
+                ol({ p: [[45, 42], [56, 42], [53, 38.5], [48, 38.5]], c: lip })]
       };
     })()
   };
 
   // Boss 4 — the Frostbound. Ice-crowned, pale, still.
   var FROST = {
-    width: 56, height: 144,
+    width: 96, height: 240,
     body: [].concat(
       [
-        { p: [[28, 0], [24, 11], [32, 11]], c: '#bfeaff' },
-        { p: [[19, 3], [16, 13], [23, 11]], c: '#8fd0f0' },
-        { p: [[37, 3], [40, 13], [33, 11]], c: '#8fd0f0' },
-        { p: [[17, 20], [16, 8], [22, 3], [34, 3], [40, 8], [39, 20], [37, 12], [19, 12]], c: '#2a4a6b' },
-        { p: [[16, 13], [11, 40], [15, 76], [20, 44], [19, 22]], c: '#2a4a6b' },
-        { p: [[40, 13], [45, 40], [41, 76], [36, 44], [37, 22]], c: '#2a4a6b' },
-        { p: [[17, 16], [13, 40], [16, 68], [19, 40]], c: '#5f8fb8' }
+        ol({ p: [[50, 0], [43, 16], [57, 16]], c: '#bfeaff' }),
+        ol({ p: [[32, 3], [26, 19], [40, 15]], c: '#8fd0f0' }),
+        ol({ p: [[68, 3], [74, 19], [60, 15]], c: '#8fd0f0' })
       ],
-      head('#efe4da', '#cfc0b2'),
-      torso('#1e3a5a', '#132639', '#7fc0e0'),
-      arms('#1e3a5a', '#3f6b8c'),
-      legs('#16283f', '#0b1622', '#cfc0b2'),
-      [{ e: [28, 61, 2.4, 2.4], c: '#cfeeff' }]
+      headBase(),
+      [
+        ol({ p: [[30, 26], [30, 12], [40, 3], [60, 3], [70, 12], [70, 26], [60, 16], [50, 20], [40, 16]], c: HAIR }),
+        ol({ p: [[30, 20], [22, 70], [28, 140], [40, 74], [35, 26]], c: HAIR }),
+        ol({ p: [[70, 20], [78, 70], [72, 140], [60, 74], [65, 26]], c: HAIR }),
+        { p: [[32, 24], [26, 70], [30, 124], [38, 70]], c: HAIR_S }
+      ],
+      figure('#9fe8ff', '#3f6b8c'),
+      [ol({ e: [56, 113, 4.5, 4.5], c: '#cfeeff' })]
     ),
-    faces: face('#5fc0e8', '#1b2c3e', '#8a5f6a')
+    faces: faces('#5fc0e8', '#8a5f6a')
   };
 
   var CHARACTERS = { moss: MOSS, witch: WITCH, ember: EMBER, frost: FROST };
@@ -1798,6 +1810,7 @@ button:focus-visible { outline: 2px solid var(--rune); outline-offset: 2px; }
     drawText: drawText,
     drawTextShadow: drawTextShadow,
     CHARACTERS: CHARACTERS,
+    SKINS: SKINS,
     CHARACTER_ORDER: CHARACTER_ORDER,
     drawOps: drawOps,
     drawCharacter: drawCharacter
@@ -2518,7 +2531,7 @@ button:focus-visible { outline: 2px solid var(--rune); outline-offset: 2px; }
 
   // -------------------------------------------------------------------- boss
 
-  var bossScale = 4;   // 56x144 sprite -> 224x576 inside the 300x600 board
+  var bossScale = 2;   // 96x240 sprite -> 192x480 in the 300x600 board
   var bossBuffer = document.createElement('canvas');
   var bossBufferCtx = bossBuffer.getContext('2d');
   var bossState = { name: null, face: null, drawn: false };

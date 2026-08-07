@@ -240,7 +240,7 @@
 
   // -------------------------------------------------------------------- boss
 
-  var bossScale = 4;   // 56x144 sprite -> 224x576 inside the 300x600 board
+  var bossScale = 2;   // 96x240 sprite -> 192x480 in the 300x600 board
   var bossBuffer = document.createElement('canvas');
   var bossBufferCtx = bossBuffer.getContext('2d');
   var bossState = { name: null, face: null, drawn: false };
