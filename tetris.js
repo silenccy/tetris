@@ -240,7 +240,7 @@
 
   // -------------------------------------------------------------------- boss
 
-  var bossScale = 5;
+  var bossScale = 4;   // 56x144 sprite -> 224x576 inside the 300x600 board
   var bossBuffer = document.createElement('canvas');
   var bossBufferCtx = bossBuffer.getContext('2d');
   var bossState = { name: null, face: null, drawn: false };
@@ -276,8 +276,9 @@
     if (bossPulse > 0) bossPulse = Math.max(0, bossPulse - dt / 700);
   }
 
-  /* Only the upper half is kept: at full height the flat mid-tones of a
-   * robe turn to muddy slabs behind a stack. */
+  /* The whole figure is shown — the stance is the point of the style. The
+   * fade that used to crop this away is gone; dark, low-saturation legs and
+   * boots are what keep the lower body from muddying the stack now. */
   function composeBoss(name, face) {
     var ch = A.CHARACTERS[name];
     if (!ch) return false;
@@ -288,14 +289,6 @@
     bossBufferCtx.imageSmoothingEnabled = false;
     bossBufferCtx.clearRect(0, 0, w, h);
     A.drawCharacter(bossBufferCtx, ch, face, 0, 0, bossScale);
-
-    var fade = bossBufferCtx.createLinearGradient(0, h * 0.42, 0, h * 0.78);
-    fade.addColorStop(0, 'rgba(0,0,0,1)');
-    fade.addColorStop(1, 'rgba(0,0,0,0)');
-    bossBufferCtx.globalCompositeOperation = 'destination-in';
-    bossBufferCtx.fillStyle = fade;
-    bossBufferCtx.fillRect(0, 0, w, h);
-    bossBufferCtx.globalCompositeOperation = 'source-over';
     return true;
   }
 
@@ -312,7 +305,9 @@
     if (!bossState.drawn) return;
 
     bossCtx.globalAlpha = Math.min(0.95, bossAlpha + bossPulse * 0.3 + themeFlash * 0.25);
-    bossCtx.drawImage(bossBuffer, Math.round((w - bossBuffer.width) / 2), 30);
+    bossCtx.drawImage(bossBuffer,
+      Math.round((w - bossBuffer.width) / 2),
+      Math.round(h - bossBuffer.height));
     bossCtx.globalAlpha = 1;
   }
 

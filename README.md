@@ -76,8 +76,11 @@ them off entirely if you would rather just stack.
 
 The bosses react as you play — they gloat when your stack climbs and recoil
 when you land a tetris. All four are authored in code as ordered shape ops,
-rasterised at 48x96 and upscaled with smoothing off, so there are no image
-files to keep alongside the game.
+rasterised at 56x144 and upscaled with smoothing off, so there are no image
+files to keep alongside the game. They are built to an adult armature of
+roughly 7.5 heads, which `engine.test.js` asserts: an earlier version was
+drawn at 3.5 heads and read as a child, so the proportions are now checked
+rather than trusted.
 
 Blocks are cut gems, the panels are dark bark with glowing rune edges, and
 the forest is generated procedurally from a seeded RNG — each boss's woods
@@ -92,9 +95,9 @@ and pieces ease between cells rather than snapping.
 | `engine.js` | The rules — grid, collision, rotation, scoring. No DOM. |
 | `theme.js` | The four bosses — palettes, forests and hazard configs. |
 | `sprites.js` | Block palette, 5x7 bitmap font, and the four boss sprites. |
+| `sound.js` | WebAudio synth — every cue generated, no audio files. |
 | `forest.js` | Seeded procedural parallax forest. |
 | `fx.js` | Particle pool, screen shake, motion easing. |
-| `sound.js` | WebAudio synth — every cue generated, no audio files. |
 | `tetris.js` | Canvas rendering, keyboard/touch input, animation loop. |
 | `engine.test.js`, `fx.test.js` | Tests for the rules and the effects. |
 | `index.html`, `style.css` | Page and styling. |
@@ -109,13 +112,14 @@ directly. It loads as a browser global (`TetrisEngine`) or a CommonJS module.
 node --test
 ```
 
-84 tests. 72 cover the rules — the bag randomiser, every rotation and kick
+85 tests. 73 cover the rules — the bag randomiser, every rotation and kick
 path, line clears and collapse, the scoring table, T-spins, hold, the lock
 delay and its tightening curve, levelling pace, starting levels, the three
 modes, and every boss hazard (garbage cadence and its single gap, the stack
 being pushed up, top-out, the telegraph, surges, and the toggle) — plus a
 fuzz run that checks random input never corrupts the board, and a bot that
-plays a full game end to end. The other 12 cover the effects layer: particle
+plays a full game end to end, and a guard asserting every boss sprite has
+adult proportions. The other 12 cover the effects layer: particle
 pooling and expiry, gravity, shake capping and decay, and frame-rate
 independent easing.
 
