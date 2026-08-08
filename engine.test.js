@@ -986,38 +986,3 @@ test('setMode rejects nonsense', () => {
   game.setMode('wat');
   assert.strictEqual(game.mode, 'marathon');
 });
-
-// --------------------------------------------------------- sprite proportions
-
-/* The bosses were once authored at 3.4-3.6 heads tall, which reads as a small
- * child. Adults are 7-8 heads. That was uncomfortable to look at, so the
- * requirement is encoded here rather than left to review. */
-test('every boss sprite has adult proportions', () => {
-  const A = require('./sprites.js');
-  const SKINS = A.SKINS;        // exported, so the guard cannot drift from the art
-
-  for (const name of A.CHARACTER_ORDER) {
-    const ch = A.CHARACTERS[name];
-    // Only shape-op characters have measurable geometry; supplied artwork
-    // is whatever the artist drew.
-    if (ch.src) continue;
-    // The head is the topmost skin-toned polygon in the body ops.
-    let top = Infinity, bottom = -Infinity;
-    for (const op of ch.body) {
-      if (!op.p || SKINS.indexOf(op.c) === -1) continue;
-      for (const [, y] of op.p) {
-        if (y < top) top = y;
-        if (y > bottom) bottom = y;
-      }
-      if (top !== Infinity) break;              // first skin shape is the head
-    }
-    assert.ok(top !== Infinity, `${name}: no head found`);
-
-    const headHeight = bottom - top;
-    const heads = ch.height / headHeight;
-    assert.ok(heads >= 7,
-      `${name} is ${heads.toFixed(1)} heads tall; adults are 7-8, ` +
-      `under 4 reads as a child`);
-    assert.ok(heads <= 9, `${name} is ${heads.toFixed(1)} heads tall — too stretched`);
-  }
-});

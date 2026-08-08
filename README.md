@@ -55,7 +55,7 @@ Standard guideline behaviour rather than a rough approximation:
 Scores are kept per mode in `localStorage`.
 
 Four toggles sit under the board: **Boss powers**, **Sound**, **Motion** and
-**Boss**. Motion honours your system's reduced-motion preference
+**Sigil**. Motion honours your system's reduced-motion preference
 automatically, turning off shake, particles and easing.
 
 ## Look
@@ -74,17 +74,10 @@ the entire game, shifting the woods, and bringing an ability of its own.
 Hazards always telegraph before they land, and **Boss powers: On/Off** turns
 them off entirely if you would rather just stack.
 
-The bosses react as you play — they gloat when your stack climbs and recoil
-when you land a tetris. All four are authored in code as ordered shape ops
-with black linework, rasterised at 96x240, so there are no image files to
-keep alongside the game. They share an adult armature of roughly 7.1 heads,
-which `engine.test.js` asserts: an early version was drawn at 3.5 heads and
-read as a child, so the proportions are now checked rather than trusted.
-
-The look borrows from Helltaker — pale hair, near-black fitted suits, hard
-outlines — while each boss keeps its own accent colour so the theme swap
-still reads. The characters themselves are original; Helltaker's cast are
-copyrighted designs and are not reproduced.
+Each boss is represented by a slowly turning **sigil** behind the playfield —
+concentric rings, radiating spokes and an angular glyph in that boss's accent
+colour, flaring briefly when you land a tetris or T-spin. It is drawn
+procedurally, so there are no image files to keep alongside the game.
 
 Blocks are cut gems, the panels are dark bark with glowing rune edges, and
 the forest is generated procedurally from a seeded RNG — each boss's woods
@@ -98,7 +91,7 @@ and pieces ease between cells rather than snapping.
 | --- | --- |
 | `engine.js` | The rules — grid, collision, rotation, scoring. No DOM. |
 | `theme.js` | The four bosses — palettes, forests and hazard configs. |
-| `sprites.js` | Block palette, 5x7 bitmap font, and the four boss sprites. |
+| `sprites.js` | Block palette, 5x7 bitmap font, and the boss sigils. |
 | `sound.js` | WebAudio synth — every cue generated, no audio files. |
 | `forest.js` | Seeded procedural parallax forest. |
 | `fx.js` | Particle pool, screen shake, motion easing. |
@@ -116,14 +109,13 @@ directly. It loads as a browser global (`TetrisEngine`) or a CommonJS module.
 node --test
 ```
 
-85 tests. 73 cover the rules — the bag randomiser, every rotation and kick
+84 tests. 72 cover the rules — the bag randomiser, every rotation and kick
 path, line clears and collapse, the scoring table, T-spins, hold, the lock
 delay and its tightening curve, levelling pace, starting levels, the three
 modes, and every boss hazard (garbage cadence and its single gap, the stack
 being pushed up, top-out, the telegraph, surges, and the toggle) — plus a
 fuzz run that checks random input never corrupts the board, and a bot that
-plays a full game end to end, and a guard asserting every boss sprite has
-adult proportions. The other 12 cover the effects layer: particle
+plays a full game end to end. The other 12 cover the effects layer: particle
 pooling and expiry, gravity, shake capping and decay, and frame-rate
 independent easing.
 

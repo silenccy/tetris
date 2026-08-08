@@ -25,8 +25,8 @@
 
   var boardCanvas = $('board');
   var boardCtx = boardCanvas.getContext('2d');
-  var bossCanvas = $('boss');
-  var bossCtx = bossCanvas.getContext('2d');
+  var sigilCanvas = $('sigil');
+  var sigilCtx = sigilCanvas.getContext('2d');
   var forestCanvas = $('forest');
   var nextCtx = $('next').getContext('2d');
   var holdCtx = $('hold').getContext('2d');
@@ -41,12 +41,12 @@
   var bossName = $('boss-name');
   var pauseBtn = $('btn-pause');
   var restartBtn = $('btn-restart');
-  var bossBtn = $('btn-boss');
+  var sigilBtn = $('btn-sigil');
   var soundBtn = $('btn-sound');
   var motionBtn = $('btn-motion');
   var hazardBtn = $('btn-hazards');
 
-  [boardCtx, bossCtx, nextCtx, holdCtx, statsCtx].forEach(function (ctx) {
+  [boardCtx, nextCtx, holdCtx, statsCtx].forEach(function (ctx) {
     ctx.imageSmoothingEnabled = false;
   });
 
@@ -63,7 +63,7 @@
   var prefersCalm = typeof window.matchMedia === 'function' &&
                     window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var motionOn = !prefersCalm;
-  var bossOn = true;
+  var sigilOn = true;
 
   function blockColor(type) { return A.BLOCK_COLORS[type] || E.PIECES[type].color; }
 
@@ -93,8 +93,7 @@
     A.setBlockColors(boss.blocks);
     forest.setTheme(boss);
     game.setHazards(boss.hazards);
-    bossState.name = null;          // force the sprite to recompose
-    shown.score = -1;               // and the readouts to repaint
+    shown.score = -1;               // force the readouts to repaint
 
     if (announce) {
       bossName.textContent = boss.name;
@@ -238,82 +237,26 @@
     if (themeFlash > 0) themeFlash = Math.max(0, themeFlash - dt / 900);
   }
 
-  // -------------------------------------------------------------------- boss
+  // ------------------------------------------------------------------- sigil
 
-  var bossScale = 2;   // 96x240 sprite -> 192x480 in the 300x600 board
-  var bossBuffer = document.createElement('canvas');
-  var bossBufferCtx = bossBuffer.getContext('2d');
-  var bossState = { name: null, face: null, drawn: false };
-  var bossAlpha = 0.58;         // 0.25 once made the art effectively invisible
-  var bossPulse = 0;
-  var faceHold = 0;
-  var currentFace = 'idle';
+  /* The bosses no longer have a drawn figure. Each is represented instead by
+   * a slowly turning sigil in its accent colour, which flares briefly on a
+   * tetris or T-spin. */
+  var sigilPhase = 0;
+  var sigilPulse = 0;
 
-  function stackHeight() {
-    for (var y = HIDDEN; y < TOTAL_ROWS; y++) {
-      for (var x = 0; x < COLS; x++) if (game.grid[y][x]) return TOTAL_ROWS - y;
-    }
-    return 0;
+  function updateSigil(dt) {
+    sigilPhase += motionOn ? dt : 0;
+    if (game.messageTimer > 0 && /TETRIS|T-SPIN|PERFECT/.test(game.message)) sigilPulse = 1;
+    if (sigilPulse > 0) sigilPulse = Math.max(0, sigilPulse - dt / 700);
   }
 
-  function wantedFace() {
-    if (game.status === 'over') return game.finished ? 'panic' : 'lose';
-    if (game.messageTimer > 0 && /TETRIS|T-SPIN|PERFECT/.test(game.message)) return 'panic';
-    if (game.messageTimer > 0) return 'lose';
-    if (stackHeight() > ROWS * 0.7) return 'cheer';   // the boss is winning
-    return 'idle';
-  }
-
-  function updateFace(dt) {
-    faceHold -= dt;
-    var want = wantedFace();
-    var urgent = want === 'panic' || want === 'lose';
-    if (want !== currentFace && (faceHold <= 0 || urgent)) {
-      currentFace = want;
-      faceHold = 400;
-    }
-    if (game.messageTimer > 0 && /TETRIS|T-SPIN|PERFECT/.test(game.message)) bossPulse = 1;
-    if (bossPulse > 0) bossPulse = Math.max(0, bossPulse - dt / 700);
-  }
-
-  /* The whole figure is shown — the stance is the point of the style. The
-   * fade that used to crop this away is gone; dark, low-saturation legs and
-   * boots are what keep the lower body from muddying the stack now. */
-  function composeBoss(name, face) {
-    var ch = A.CHARACTERS[name];
-    if (!ch) return false;
-    var w = ch.width * bossScale;
-    var h = ch.height * bossScale;
-    bossBuffer.width = w;
-    bossBuffer.height = h;
-    bossBufferCtx.imageSmoothingEnabled = false;
-    bossBufferCtx.clearRect(0, 0, w, h);
-    A.drawCharacter(bossBufferCtx, ch, face, 0, 0, bossScale);
-    return true;
-  }
-
-  function drawBoss() {
-    var w = bossCanvas.width, h = bossCanvas.height;
-    bossCtx.clearRect(0, 0, w, h);
-    if (!bossOn || !theme) return;
-
-    if (bossState.name !== theme.sprite || bossState.face !== currentFace) {
-      bossState.drawn = composeBoss(theme.sprite, currentFace);
-      bossState.name = theme.sprite;
-      bossState.face = currentFace;
-    }
-    if (!bossState.drawn) {
-      // Supplied artwork may still be decoding; clear the cache key so the
-      // next frame retries rather than leaving the boss permanently blank.
-      bossState.name = null;
-      return;
-    }
-
-    bossCtx.globalAlpha = Math.min(0.95, bossAlpha + bossPulse * 0.3 + themeFlash * 0.25);
-    bossCtx.drawImage(bossBuffer,
-      Math.round((w - bossBuffer.width) / 2),
-      Math.round(h - bossBuffer.height));
-    bossCtx.globalAlpha = 1;
+  function drawSigil() {
+    var w = sigilCanvas.width, h = sigilCanvas.height;
+    sigilCtx.clearRect(0, 0, w, h);
+    if (!sigilOn || !theme) return;
+    A.drawSigil(sigilCtx, w, h, theme.ui.rune, sigilPhase,
+                1 + sigilPulse * 1.1 + themeFlash * 0.6);
   }
 
   // ------------------------------------------------------------------ scores
@@ -808,14 +751,15 @@
     btn.blur();
   }
 
-  bossBtn.addEventListener('click', function () {
-    bossOn = !bossOn;
-    setToggle(bossBtn, bossOn, 'Boss');
+  sigilBtn.addEventListener('click', function () {
+    sigilOn = !sigilOn;
+    setToggle(sigilBtn, sigilOn, 'Sigil');
   });
 
   soundBtn.addEventListener('click', function () {
     sound.toggleMute();
-    setToggle(soundBtn, !sound.muted, 'Sound');
+    setToggle(sigilBtn, sigilOn, 'Sigil');
+  setToggle(soundBtn, !sound.muted, 'Sound');
     if (!sound.muted) sound.play('rotate');
   });
 
@@ -921,19 +865,20 @@
     game.update(dt);
     detectEvents(dt);
     trackPiece(dt);
-    updateFace(dt);
+    updateSigil(dt);
     fx.update(dt);
     forest.update(dt);
 
     syncOverlay();
     forest.draw();
     drawBoard(dt);
-    drawBoss();
+    drawSigil();
     drawPanels();
     drawStats();
     requestAnimationFrame(frame);
   }
 
+  setToggle(sigilBtn, sigilOn, 'Sigil');
   setToggle(soundBtn, !sound.muted, 'Sound');
   setToggle(motionBtn, motionOn, 'Motion');
   setToggle(hazardBtn, game.hazardsOn, 'Boss powers');

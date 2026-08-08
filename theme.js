@@ -35,7 +35,6 @@
     {
       id: 'moss',
       name: 'THE MOSS WARDEN',
-      sprite: 'moss',
       // The opening stays calm on purpose — no hazard at all.
       hazards: hazards({}),
       blocks: {
@@ -57,7 +56,6 @@
     {
       id: 'witch',
       name: 'THE HOLLOW WITCH',
-      sprite: 'witch',
       hazards: hazards({ garbageEvery: 26000 }),
       blocks: {
         I: '#7fd8ff', J: '#7a6cff', L: '#ff9a5f',
@@ -78,7 +76,6 @@
     {
       id: 'ember',
       name: 'THE EMBER SEER',
-      sprite: 'ember',
       hazards: hazards({ surgeEvery: 18000, surgeFor: 5000, surgeFactor: 3 }),
       blocks: {
         I: '#ffb36a', J: '#ff7a5f', L: '#ffa03f',
@@ -99,7 +96,6 @@
     {
       id: 'frost',
       name: 'THE FROSTBOUND',
-      sprite: 'frost',
       hazards: hazards({ fogRows: 5, garbageEvery: 34000 }),
       blocks: {
         I: '#9fe8ff', J: '#7fa8ff', L: '#d0c0ff',

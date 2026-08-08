@@ -104,10 +104,10 @@ canvas { display: block; image-rendering: pixelated; }
   transition: border-color 0.8s ease, background 0.8s ease;
 }
 
-#board, #boss { border-radius: 2px; max-width: 100%; }
+#board, #sigil { border-radius: 2px; max-width: 100%; }
 
-/* Boss art sits behind the playfield; the board canvas draws over it. */
-#boss {
+/* The sigil sits behind the playfield; the board canvas draws over it. */
+#sigil {
   position: absolute;
   inset: 0;
   margin: auto;
@@ -372,7 +372,7 @@ button:focus-visible { outline: 2px solid var(--rune); outline-offset: 2px; }
   .area-hold, .area-stats, .area-next { align-self: stretch; }
   .area-keys { display: none; }
 
-  #board, #boss { width: 210px; height: 420px; }
+  #board, #sigil { width: 210px; height: 420px; }
   #hold { width: 60px; height: 46px; }
   #next { width: 60px; height: 150px; }
   #stats-canvas { width: 100%; height: auto; }
